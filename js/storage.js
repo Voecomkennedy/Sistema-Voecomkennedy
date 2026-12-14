@@ -629,6 +629,42 @@ const StorageManager = {
         return this.getPessoas().filter(p => p.tipo === 'fornecedor');
     },
 
+    // Antes de criar uma pessoa nova, lista cadastros que podem ser a mesma pessoa:
+    // mesmo CPF, mesmo telefone (últimos 8 dígitos), mesmo nome, mesmo primeiro e
+    // último nome, ou mesmo primeiro nome num cadastro incompleto (até 2 palavras
+    // e sem CPF, como os que chegam pelo WhatsApp). Só avisa; quem decide é o vendedor.
+    cadastrosParecidos(dados, opcoes = {}) {
+        const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().replace(/\s+/g, ' ').trim();
+        const palavras = t => norm(t).split(' ').filter(p => p && !['de', 'da', 'do', 'das', 'dos', 'e'].includes(p));
+        const digitos = t => String(t || '').replace(/\D/g, '');
+        const fimTel = t => { const d = digitos(t); return d.length >= 8 ? d.slice(-8) : ''; };
+        const nome = palavras(dados && dados.nome);
+        const cpf = digitos(dados && dados.cpf);
+        const tels = [dados && dados.telefone, dados && dados.telefone2].map(fimTel).filter(Boolean);
+        const achados = [];
+        for (const p of this.getPessoas()) {
+            if (opcoes.tipo && p.tipo !== opcoes.tipo) continue;
+            if (opcoes.ignorarId != null && String(p.id) === String(opcoes.ignorarId)) continue;
+            const outro = palavras(p.nome);
+            let motivo = '';
+            if (cpf.length === 11 && digitos(p.cpf) === cpf) motivo = 'mesmo CPF';
+            else if (tels.length && [p.telefone, p.telefone2].map(fimTel).some(t => t && tels.includes(t))) motivo = 'mesmo telefone';
+            else if (nome.length && nome.join(' ') === outro.join(' ')) motivo = 'mesmo nome';
+            else if (nome.length > 1 && outro.length > 1 && nome[0] === outro[0] && nome[nome.length - 1] === outro[outro.length - 1]) motivo = 'mesmo nome e sobrenome';
+            else if (nome.length && outro.length && nome[0] === outro[0] && outro.length <= 2 && !digitos(p.cpf)) motivo = 'cadastro incompleto com o mesmo primeiro nome';
+            if (motivo) achados.push({ pessoa: p, motivo });
+        }
+        return achados.slice(0, 5);
+    },
+
+    // Texto do aviso de cadastro parecido (para o confirm das telas).
+    textoAvisoParecidos(achados) {
+        const linhas = achados.map(a => `- ${a.pessoa.nome}${a.pessoa.telefone ? ' (' + a.pessoa.telefone + ')' : ''}: ${a.motivo}`);
+        return 'Já existe cadastro que pode ser a mesma pessoa:\n' + linhas.join('\n') +
+            '\n\nOK cria um cadastro novo mesmo assim.\nCancelar volta para você usar ou completar o cadastro existente.';
+    },
+
     // Compatibilidade com código antigo
     getClienteById(id) {
         return this.getPessoaById(id);

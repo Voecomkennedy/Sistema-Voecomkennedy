@@ -75,6 +75,76 @@
         return achados.length === 1 ? achados[0] : null;
     }
 
+    // ===== Busca de cliente mais tolerante =====
+    // "de", "da", "dos"... não ajudam a achar ninguém.
+    const CONECTORES = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+
+    function palavras(texto) {
+        return normalizar(texto).split(' ').filter(p => p && !CONECTORES.has(p));
+    }
+
+    function digitos(texto) {
+        return String(texto || '').replace(/\D/g, '');
+    }
+
+    // Últimos 8 dígitos do telefone: ignora DDI, DDD e o 9 extra.
+    function finalTelefone(texto) {
+        const d = digitos(texto);
+        return d.length >= 8 ? d.slice(-8) : '';
+    }
+
+    // A pessoa aparece na busca quando: o texto aparece no nome ou CPF (como antes),
+    // ou todas as palavras digitadas aparecem no nome em qualquer ordem
+    // ("ursula bragagnollo" acha "Ursula Duarte Bragagnollo"),
+    // ou os números digitados batem com CPF ou telefone.
+    function pessoaCombinaBusca(pessoa, termo) {
+        const alvo = normalizar(termo);
+        if (!alvo) return true;
+        const p = pessoa || {};
+        if (normalizar(p.nome).includes(alvo) || normalizar(p.cpf).includes(alvo)) return true;
+        const busca = palavras(termo);
+        const nome = palavras(p.nome);
+        if (busca.length && busca.every(t => nome.some(n => n.startsWith(t)))) return true;
+        const d = digitos(termo);
+        if (d.length >= 6 && d.length === alvo.replace(/[\s().+-]/g, '').length) {
+            if (digitos(p.cpf).includes(d)) return true;
+            const fim = finalTelefone(d);
+            const telefones = [p.telefone, p.telefone2].map(digitos).filter(Boolean);
+            if (telefones.some(t => t.includes(d) || (fim && t.endsWith(fim)))) return true;
+        }
+        return false;
+    }
+
+    // Cadastros que PODEM ser a mesma pessoa, para o vendedor decidir.
+    // Nunca escolhe sozinho: só sugere. Mesmo CPF ou telefone pesa mais;
+    // depois, mesmo primeiro nome com mais sobrenomes em comum.
+    function pessoasParecidas(dados, pessoas, limite = 5) {
+        const d = dados || {};
+        const tokens = palavras(d.comprador || d.cliente);
+        const cpf = digitos(d.cpf);
+        const tel = finalTelefone(d.telefone);
+        const achados = [];
+        for (const p of pessoas || []) {
+            const nome = palavras(p.nome);
+            let pontos = 0;
+            let motivo = '';
+            if (cpf.length === 11 && digitos(p.cpf) === cpf) { pontos += 100; motivo = 'mesmo CPF'; }
+            if (tel && [p.telefone, p.telefone2].some(t => finalTelefone(t) === tel)) {
+                pontos += 50; motivo = motivo || 'mesmo telefone';
+            }
+            if (tokens.length && nome.length && tokens[0] === nome[0]) {
+                pontos += 10 * nome.filter(t => tokens.includes(t)).length;
+                motivo = motivo || 'mesmo primeiro nome';
+            }
+            if (pontos > 0) achados.push({ pessoa: p, pontos, motivo });
+        }
+        achados.sort((a, b) => b.pontos - a.pontos ||
+            String(a.pessoa.nome || '').localeCompare(String(b.pessoa.nome || ''), 'pt-BR'));
+        return achados.slice(0, limite).map(({ pessoa, motivo }) => ({
+            id: pessoa.id, nome: pessoa.nome || '', cpf: pessoa.cpf || '', telefone: pessoa.telefone || '', motivo
+        }));
+    }
+
     // Fornecedor: o texto do Claude costuma trazer o nome e detalhes
     // ("Milha Plus, milheiro 28,50"). Só escolhe se um único cadastro aparece no texto.
     function fornecedorNoTexto(texto, fornecedores) {
@@ -137,6 +207,7 @@
             quantidadePassageiros: passageiros,
             clienteId: cliente ? cliente.id : '',
             nomeBuscaCliente: d.comprador || d.cliente || '',
+            sugestoesCliente: cliente ? [] : pessoasParecidas(d, contexto.clientes),
             clienteViaja: Boolean(cliente) && normalizar(d.cliente) === normalizar(cliente.nome),
             fornecedorId: fornecedor ? fornecedor.id : '',
             origemVenda: origemVenda(d.origem_venda, contexto.origensVenda),
@@ -199,7 +270,7 @@
 
     const api = {
         normalizar, separarLocalizadores, codigoCompanhia, formaPagamento, origemVenda,
-        pessoaPorNomeExato, fornecedorNoTexto, mapearParaFormulario, resumo,
+        pessoaPorNomeExato, pessoaCombinaBusca, pessoasParecidas, fornecedorNoTexto, mapearParaFormulario, resumo,
         listarPendentes,
         marcarLancada: (id, vendaId) => marcar(id, 'lancada', vendaId == null ? null : String(vendaId)),
         descartar: id => marcar(id, 'descartada', null)

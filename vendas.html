@@ -337,6 +337,7 @@
                                          style="display:none; z-index:1000; max-height:240px; overflow-y:auto;"></div>
                                 </div>
                                 <p id="avisoClienteCotacao" class="small text-muted mt-2" aria-live="polite"></p>
+                                <div id="sugestoesClienteClaude" class="alert alert-warning py-2 px-3 small mt-2" style="display:none;" aria-live="polite"></div>
                                 <small class="text-muted">
                                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
                                             id="botaoCadastroCliente" onclick="abrirCadastroClienteRapido()">
@@ -914,8 +915,8 @@
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=1"></script>
-    <script src="js/storage.js?v=19"></script>
-    <script src="js/entradas-claude.js?v=1"></script>
+    <script src="js/storage.js?v=20"></script>
+    <script src="js/entradas-claude.js?v=2"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
     <script src="js/utils.js?v=12"></script>
@@ -1296,6 +1297,7 @@
             } else if (f.nomeBuscaCliente) {
                 document.getElementById('buscaCliente').value = f.nomeBuscaCliente;
                 filtrarClientes(f.nomeBuscaCliente);
+                mostrarSugestoesCliente(f.sugestoesCliente, f.nomeBuscaCliente);
             }
             document.getElementById('clienteViaja').checked = f.clienteViaja;
             document.getElementById('quantidadePassageiros').value = String(f.quantidadePassageiros);
@@ -1330,6 +1332,53 @@
             calcularMargem();
             modalVenda.show();
             Utils.showSuccess('Dados do Claude carregados. Confira cliente, passageiros e pagamento antes de salvar.');
+        }
+
+        // Quando o nome do Claude não bate igual com nenhum cadastro, mostra os
+        // cadastros parecidos para o vendedor escolher, em vez de criar outro.
+        function mostrarSugestoesCliente(sugestoes, nomeClaude) {
+            const caixa = document.getElementById('sugestoesClienteClaude');
+            if (!caixa) return;
+            if (!sugestoes || !sugestoes.length) {
+                caixa.style.display = 'none';
+                caixa.innerHTML = '';
+                return;
+            }
+            const linhas = sugestoes.map(s => {
+                const detalhe = [s.cpf ? Utils.formatCPF(s.cpf) : '', s.telefone || '', s.motivo].filter(Boolean).join(' · ');
+                return `<div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                    <strong>${Utils.escapeHTML(s.nome)}</strong>
+                    <span class="text-muted">${Utils.escapeHTML(detalhe)}</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0"
+                            onclick="usarSugestaoCliente(${Utils.literalJSSeguro(s.id)})">Usar este cadastro</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                            onclick="completarSugestaoCliente(${Utils.literalJSSeguro(s.id)}, ${Utils.literalJSSeguro(nomeClaude)})">Usar e completar o nome</button>
+                </div>`;
+            }).join('');
+            caixa.innerHTML = `<div>Nenhum cadastro com o nome exato <strong>${Utils.escapeHTML(nomeClaude)}</strong>. Pode ser um destes:</div>${linhas}
+                <div class="text-muted mt-1">Se não for nenhum, use "cadastrar novo cliente".</div>`;
+            caixa.style.display = 'block';
+        }
+
+        function esconderSugestoesCliente() {
+            const caixa = document.getElementById('sugestoesClienteClaude');
+            if (caixa) { caixa.style.display = 'none'; caixa.innerHTML = ''; }
+        }
+
+        function usarSugestaoCliente(id) {
+            carregarClientes();
+            selecionarCliente(id);
+            esconderSugestoesCliente();
+        }
+
+        // Abre o cadastro rápido editando o cadastro existente, com o nome completo do Claude.
+        function completarSugestaoCliente(id, nomeCompleto) {
+            carregarClientes();
+            const pessoa = _clientesCache.find(c => String(c.id) === String(id));
+            if (!pessoa) return;
+            selecionarCliente(id);
+            abrirCadastroClienteRapido({ pessoa, nome: nomeCompleto });
+            esconderSugestoesCliente();
         }
 
         async function descartarEntradaClaude(id) {
@@ -1481,6 +1530,13 @@
                 .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         }
 
+        // Busca de pessoa: palavras em qualquer ordem, CPF ou telefone (regra em js/entradas-claude.js).
+        // Sem o módulo carregado, mantém a busca antiga (texto contido no nome ou CPF).
+        function pessoaCombinaBusca(pessoa, termo, termoNorm) {
+            if (window.EntradasClaude?.pessoaCombinaBusca) return EntradasClaude.pessoaCombinaBusca(pessoa, termo);
+            return _normalizar(pessoa.nome).includes(termoNorm) || _normalizar(pessoa.cpf).includes(termoNorm);
+        }
+
         // Filtra os clientes pelo que foi digitado (em QUALQUER parte do nome ou CPF)
         function filtrarClientes(termo) {
             if (document.getElementById('buscaCliente').readOnly) return;
@@ -1489,10 +1545,7 @@
 
             let resultados = _clientesCache;
             if (termoNorm) {
-                resultados = _clientesCache.filter(c =>
-                    _normalizar(c.nome).includes(termoNorm) ||
-                    _normalizar(c.cpf).includes(termoNorm)
-                );
+                resultados = _clientesCache.filter(c => pessoaCombinaBusca(c, termo, termoNorm));
             }
 
             // Limita a 50 resultados pra não pesar
@@ -1528,14 +1581,15 @@
             document.getElementById('listaClientesResultado').style.display = 'none';
         }
 
-        function abrirCadastroClienteRapido() {
+        function abrirCadastroClienteRapido(opcoes = {}) {
             const bloco = document.getElementById('cadastroClienteRapido');
             if (!bloco) return;
 
-            const vinculado = clienteVinculadoCotacao();
+            const vinculado = clienteVinculadoCotacao() || opcoes.pessoa || null;
             clienteCadastroEditandoId = vinculado?.id ?? null;
             if (vinculado) StorageManager.abrirEditor('PESSOAS', vinculado.id);
-            document.getElementById('tituloCadastroCliente').textContent = vinculado ? 'Completar cadastro do cliente vinculado' : 'Novo cliente responsável';
+            document.getElementById('tituloCadastroCliente').textContent = opcoes.pessoa && !clienteVinculadoCotacao()
+                ? 'Completar cadastro do cliente' : vinculado ? 'Completar cadastro do cliente vinculado' : 'Novo cliente responsável';
             for (const [campo, chave] of Object.entries({novoClienteCpf:'cpf', novoClienteNascimento:'dataNascimento', novoClienteTelefone:'telefone', novoClienteEmail:'email'})) {
                 document.getElementById(campo).value = vinculado?.[chave] || '';
             }
@@ -1543,7 +1597,7 @@
                 .replace(/\s-\s\d{3}\.\d{3}\.\d{3}-\d{2}$/, '')
                 .trim();
 
-            document.getElementById('novoClienteNome').value = vinculado?.nome || nomeAtual || '';
+            document.getElementById('novoClienteNome').value = (opcoes.pessoa && opcoes.nome) || vinculado?.nome || nomeAtual || '';
             document.getElementById('novoClienteOrigem').value = Atribuicao.normalizar(vinculado?.origemCliente);
             document.getElementById('listaClientesResultado').style.display = 'none';
             bloco.style.display = 'block';
@@ -1591,6 +1645,16 @@
             };
             let cliente;
             const editando = clienteCadastroEditandoId !== null;
+            if (!editando) {
+                const parecidos = StorageManager.cadastrosParecidos(dados, { tipo: 'cliente' });
+                if (parecidos.length && !confirm(StorageManager.textoAvisoParecidos(parecidos))) {
+                    cancelarCadastroClienteRapido();
+                    carregarClientes();
+                    mostrarSugestoesCliente(parecidos.map(a => ({ id: a.pessoa.id, nome: a.pessoa.nome, cpf: a.pessoa.cpf || '',
+                        telefone: a.pessoa.telefone || '', motivo: a.motivo })), nome);
+                    return;
+                }
+            }
             try {
                 cliente = editando
                     ? await StorageManager.gravar('updatePessoa', [clienteCadastroEditandoId, dados])
@@ -1938,10 +2002,7 @@
 
             let resultados = _passageirosCache;
             if (termoNorm) {
-                resultados = _passageirosCache.filter(p =>
-                    _normalizar(p.nome).includes(termoNorm) ||
-                    _normalizar(p.cpf).includes(termoNorm)
-                );
+                resultados = _passageirosCache.filter(p => pessoaCombinaBusca(p, termo, termoNorm));
             }
             resultados = resultados.slice(0, 50);
 
@@ -2010,6 +2071,10 @@
                 document.getElementById(`novoPassageiroCpf_${index}`).focus();
                 return;
             }
+
+            const parecidos = StorageManager.cadastrosParecidos({ nome, cpf,
+                telefone: document.getElementById(`novoPassageiroTelefone_${index}`).value }, { tipo: 'passageiro' });
+            if (parecidos.length && !confirm(StorageManager.textoAvisoParecidos(parecidos))) return;
 
             const passageiro = await StorageManager.gravar('addPessoa', [{
                 tipo: 'passageiro',
@@ -2157,6 +2222,7 @@
 
         function prepararFormularioVendaLimpo() {
             entradaClaudeId = null;
+            esconderSugestoesCliente();
             document.getElementById('origemVenda').value = 'nao_informado';
             vendaSalvaNoFormularioId = null;
             financeiroHistorico = null;

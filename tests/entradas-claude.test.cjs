@@ -317,3 +317,48 @@ test('duplicate check matches CPF, phone, same name and incomplete records, and 
     assert.deepEqual(ids({ nome: 'Ninguem Parecido' }), []);
     dom.window.close();
 });
+
+test('a sale can be saved with only the purchase number, but not with neither code', async () => {
+    const { dom, w, waitFor } = await fixture([entrada]);
+    const d = w.document;
+    await waitFor(() => d.getElementById('entradasClaudeCard').style.display === 'block');
+    w.lancarEntradaClaude('entrada-1');
+    d.querySelector('#companhiaAerea option[value="LA"]').selected = true;
+    d.getElementById('horaEmbarque').value = '10:10';
+    d.getElementById('localizador_1').value = '';
+    d.getElementById('numeroCompra').value = '';
+    assert.equal(w.validarLocalizadorOuCompra(), false);
+    assert.match(d.getElementById('localizador_1').validationMessage, /número da compra/);
+    assert.equal(await w.salvarVenda(), undefined, 'blocked without any code');
+    assert.equal(JSON.parse(w.localStorage.getItem('emissao_vendas')).length, 0);
+
+    d.getElementById('numeroCompra').value = 'LA9999999TESTE';
+    assert.equal(w.validarLocalizadorOuCompra(), true);
+    w.__entradas = [];
+    const venda = await w.salvarVenda();
+    assert.ok(venda, 'saved with purchase number only: ' + w.__errors.join(' | '));
+    const vendas = JSON.parse(w.localStorage.getItem('emissao_vendas'));
+    assert.equal(vendas.length, 1);
+    assert.deepEqual(vendas[0].localizadores, []);
+    assert.equal(vendas[0].numeroCompra, 'LA9999999TESTE');
+    await waitFor(() => w.__updates.length === 1);
+    await waitFor(() => d.getElementById('entradasClaudeCard').style.display === 'none');
+    dom.window.close();
+});
+
+test('integrity check flags a repeated purchase number only when a sale has no locator', async () => {
+    const base = { dataVenda: '2026-01-01', statusVenda: 'emitida', statusPagamento: 'pendente', valorVenda: 1, valorCusto: 1, valorRecebido: 0 };
+    const vendas = [
+        { ...base, id: 'a', localizadores: [], numeroCompra: 'LA111' },
+        { ...base, id: 'b', localizadores: ['XYZ123'], numeroCompra: 'la-111' },
+        { ...base, id: 'c', localizadores: ['AAA111'], numeroCompra: 'LA222' },
+        { ...base, id: 'd', localizadores: ['BBB222'], numeroCompra: 'LA222' }
+    ];
+    const { dom, w } = await fixture([]);
+    w.localStorage.setItem('emissao_vendas', JSON.stringify(vendas));
+    const dup = JSON.parse(JSON.stringify(w.StorageManager.analisarIntegridadeVendas()))
+        .filter(p => p.tipo === 'localizador_duplicado');
+    assert.deepEqual(dup.map(p => p.vendaId).sort(), ['a', 'b']);
+    assert.match(dup[0].descricao, /Número da compra/);
+    dom.window.close();
+});

@@ -468,6 +468,7 @@ const StorageManager = {
         const vendas = this.getVendas();
         const problemas = [];
         const codigos = new Map();
+        const compras = new Map();
 
         vendas.forEach(venda => {
             const identificador = this.getCodigosVenda(venda).join(' | ') || venda.numeroCompra || venda.id;
@@ -500,6 +501,24 @@ const StorageManager = {
                 if (!codigos.has(codigo)) codigos.set(codigo, []);
                 codigos.get(codigo).push(venda);
             });
+            // Número da compra também identifica a venda. Só vira pendência quando
+            // alguma das vendas repetidas não tem localizador (senão o localizador decide).
+            const compra = this.normalizarCodigoVenda(venda.numeroCompra);
+            if (compra) {
+                if (!compras.has(compra)) compras.set(compra, []);
+                compras.get(compra).push(venda);
+            }
+        });
+
+        compras.forEach((registros, compra) => {
+            if (registros.length < 2) return;
+            if (!registros.some(venda => this.getCodigosVenda(venda).length === 0)) return;
+            registros.forEach(venda => problemas.push({
+                tipo: 'localizador_duplicado',
+                vendaId: venda.id,
+                identificador: compra,
+                descricao: `Número da compra aparece em ${registros.length} vendas`
+            }));
         });
 
         codigos.forEach((registros, codigo) => {

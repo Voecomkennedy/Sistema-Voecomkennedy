@@ -220,6 +220,15 @@
             </div>
         </div>
 
+        <!-- Caixa de entrada do Claude: vendas geradas no Claude aguardando lançamento -->
+        <div class="card mb-4 border-primary" id="entradasClaudeCard" style="display: none;">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-inbox me-2"></i>Vendas vindas do Claude <span class="badge bg-primary" id="entradasClaudeTotal">0</span></span>
+                <small class="text-muted">Confira, complete e salve. Nada entra nas vendas sem você salvar.</small>
+            </div>
+            <div class="list-group list-group-flush" id="entradasClaudeLista"></div>
+        </div>
+
         <!-- Mini Dashboard com Estatísticas do Período -->
         <div class="row mb-4 panel-stat-strip" id="miniDashboard" style="display: none;">
             <div class="col-md-3 col-sm-6 mb-2">
@@ -906,6 +915,7 @@
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=1"></script>
     <script src="js/storage.js?v=19"></script>
+    <script src="js/entradas-claude.js?v=1"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
     <script src="js/utils.js?v=12"></script>
@@ -918,6 +928,8 @@
         let vendaEditandoId = null;
         let vendaSalvaNoFormularioId = null;
         let cotacaoOrigemId = null;
+        let entradaClaudeId = null; // entrada da caixa do Claude em lançamento
+        let entradasClaudeCache = [];
         let cotacaoCarregamentoTimer = null;
         let clienteCadastroEditandoId = null;
         let financeiroHistorico = null;
@@ -1202,6 +1214,7 @@
             // Verificar se veio de uma cotação
             verificarCotacaoParaVenda();
             aplicarParametrosDaURLVendas();
+            carregarEntradasClaude();
         });
 
         function aplicarParametrosDaURLVendas() {
@@ -1223,6 +1236,127 @@
             if (params.get('integridade') === '1') abrirPainelIntegridade();
             if (params.get('nova') === '1' && params.get('from_cotacao') !== 'true') abrirModalVenda();
             if (params.get('editar')) abrirModalVenda(params.get('editar'));
+        }
+
+        // ===== CAIXA DE ENTRADA DO CLAUDE =====
+        async function carregarEntradasClaude() {
+            const card = document.getElementById('entradasClaudeCard');
+            if (!card || !window.EntradasClaude) return;
+            try {
+                entradasClaudeCache = await EntradasClaude.listarPendentes();
+            } catch (error) {
+                console.error('Erro ao ler a caixa de entrada do Claude:', error);
+                entradasClaudeCache = [];
+            }
+            const lista = document.getElementById('entradasClaudeLista');
+            document.getElementById('entradasClaudeTotal').textContent = entradasClaudeCache.length;
+            card.style.display = entradasClaudeCache.length ? 'block' : 'none';
+            lista.innerHTML = entradasClaudeCache.map(entrada => {
+                const r = EntradasClaude.resumo(entrada);
+                const ida = r.dataIda ? Utils.formatDate(r.dataIda) : '';
+                return `<div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>${Utils.escapeHTML(r.localizador)}</strong> · ${Utils.escapeHTML(r.nome)}
+                        <div class="small text-muted">${Utils.escapeHTML(r.tipo)} · ${Utils.escapeHTML(r.rota)}${ida ? ' · ida ' + Utils.escapeHTML(ida) : ''}${r.valor ? ' · ' + Utils.escapeHTML(r.valor) : ''}</div>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-primary" onclick="lancarEntradaClaude(${Utils.literalJSSeguro(r.id)})"><i class="bi bi-box-arrow-in-down me-1"></i>Lançar</button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="descartarEntradaClaude(${Utils.literalJSSeguro(r.id)})">Descartar</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function lancarEntradaClaude(id) {
+            const entrada = entradasClaudeCache.find(e => String(e.id) === String(id));
+            if (!entrada) {
+                Utils.showError('Esta entrada não está mais disponível. Atualize a página.');
+                return;
+            }
+            const pessoas = StorageManager.getPessoas();
+            const f = EntradasClaude.mapearParaFormulario(entrada.dados, {
+                clientes: StorageManager.getClientes(),
+                fornecedores: StorageManager.getFornecedores(),
+                companhias: StorageManager.getCompanhias(),
+                origensVenda: Atribuicao.venda
+            });
+
+            vendaEditandoId = null;
+            StorageManager.abrirEditor('VENDAS', null);
+            prepararFormularioVendaLimpo();
+            entradaClaudeId = entrada.id;
+            document.getElementById('tituloModal').innerHTML = '<i class="bi bi-inbox me-2"></i>Nova Venda (do Claude)';
+
+            preencherTipoVenda({ tipoVenda: f.tipoVenda, itensPacote: { aereo: true, hotel: !!f.nomeHotel }, nomeHotel: f.nomeHotel });
+            preencherLocalizadores(f.localizadores);
+            document.getElementById('origemVenda').value = f.origemVenda;
+
+            if (f.clienteId) {
+                definirClientePorId(f.clienteId);
+            } else if (f.nomeBuscaCliente) {
+                document.getElementById('buscaCliente').value = f.nomeBuscaCliente;
+                filtrarClientes(f.nomeBuscaCliente);
+            }
+            document.getElementById('clienteViaja').checked = f.clienteViaja;
+            document.getElementById('quantidadePassageiros').value = String(f.quantidadePassageiros);
+            gerarCamposPassageiros();
+
+            document.getElementById('origem').value = f.origem;
+            document.getElementById('destino').value = f.destino;
+            document.getElementById('dataEmbarque').value = f.dataEmbarque;
+            document.getElementById('dataVolta').value = f.dataVolta;
+            if (f.companhiaAerea) document.getElementById('companhiaAerea').value = f.companhiaAerea;
+            if (f.fornecedorId) document.getElementById('fornecedorId').value = f.fornecedorId;
+
+            if (f.valorVenda !== null) document.getElementById('valorVenda').value = Utils.numeroParaMoeda(f.valorVenda);
+            if (f.valorCusto !== null) document.getElementById('valorCusto').value = Utils.numeroParaMoeda(f.valorCusto);
+            document.getElementById('formaPagamento').value = f.formaPagamento;
+            toggleParcelas();
+            if (f.formaPagamento === 'credito_parcelado') document.getElementById('parcelas').value = String(f.parcelas);
+            if (f.statusPagamento) document.getElementById('statusPagamento').value = f.statusPagamento;
+            toggleValorRecebido();
+            if (f.valorRecebido !== null && f.statusPagamento === 'parcial') {
+                document.getElementById('valorRecebido').value = Utils.numeroParaMoeda(f.valorRecebido);
+            }
+            if (f.dataPagamento) document.getElementById('dataPagamento').value = f.dataPagamento;
+
+            if (f.dataVenda) {
+                document.getElementById('dataVendaAutomatica').checked = false;
+                document.getElementById('dataVendaManual').value = f.dataVenda;
+                document.getElementById('horaVendaManual').value = '12:00';
+                toggleDataVenda();
+            }
+            document.getElementById('observacoes').value = f.observacoes;
+            calcularMargem();
+            modalVenda.show();
+            Utils.showSuccess('Dados do Claude carregados. Confira cliente, passageiros e pagamento antes de salvar.');
+        }
+
+        async function descartarEntradaClaude(id) {
+            const entrada = entradasClaudeCache.find(e => String(e.id) === String(id));
+            if (!entrada) return;
+            const ok = Utils.confirm(`Descartar a entrada ${entrada.chave}? Ela sai desta lista, mas continua guardada no banco e nenhuma venda é alterada.`);
+            if (!ok) return;
+            try {
+                await EntradasClaude.descartar(entrada.id);
+            } catch (error) {
+                Utils.showError('Não consegui descartar agora. Tente de novo.');
+                return;
+            }
+            carregarEntradasClaude();
+        }
+
+        function marcarEntradaClaudeLancada(vendaSalva) {
+            if (!entradaClaudeId || !vendaSalva || !window.EntradasClaude) return;
+            const idEntrada = entradaClaudeId;
+            entradaClaudeId = null;
+            EntradasClaude.marcarLancada(idEntrada, vendaSalva.id)
+                .then(carregarEntradasClaude)
+                .catch(error => {
+                    console.error('Erro ao marcar entrada do Claude:', error);
+                    Utils.showError('A venda foi salva, mas a entrada do Claude continua na lista. Use Descartar nela para não lançar duas vezes.');
+                    carregarEntradasClaude();
+                });
         }
 
         // Verificar se há dados de cotação para converter em venda
@@ -2022,6 +2156,7 @@
         }
 
         function prepararFormularioVendaLimpo() {
+            entradaClaudeId = null;
             document.getElementById('origemVenda').value = 'nao_informado';
             vendaSalvaNoFormularioId = null;
             financeiroHistorico = null;
@@ -2477,6 +2612,7 @@
                 return;
             }
             vendaSalvaNoFormularioId = vendaSalva.id;
+            marcarEntradaClaudeLancada(vendaSalva);
             if (cotacaoOrigemId !== null) limparVinculoCotacao();
             Utils.showSuccess(retomada
                 ? `Conversão concluída com a venda #${vendaSalva.id} já salva. O formulário desta tentativa não alterou essa venda.`

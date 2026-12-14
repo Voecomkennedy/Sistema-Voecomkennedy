@@ -303,7 +303,7 @@
 
     <!-- Custom JS -->
     <script src="js/atribuicao.js?v=1"></script>
-    <script src="js/storage.js?v=19"></script>
+    <script src="js/storage.js?v=20"></script>
     <script src="js/utils.js?v=11"></script>
 
     <script>
@@ -494,6 +494,10 @@
                 await StorageManager.gravar('updatePessoa', [pessoaEditandoId, pessoa]);
                 Utils.showSuccess('Pessoa atualizada com sucesso!');
             } else {
+                if (tipo !== 'fornecedor') {
+                    const parecidos = StorageManager.cadastrosParecidos(pessoa, { tipo });
+                    if (parecidos.length && !confirm(StorageManager.textoAvisoParecidos(parecidos))) return;
+                }
                 await StorageManager.gravar('addPessoa', [pessoa]);
                 Utils.showSuccess('Pessoa cadastrada com sucesso!');
             }

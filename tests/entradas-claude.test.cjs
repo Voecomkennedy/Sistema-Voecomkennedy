@@ -116,7 +116,7 @@ class LocalResources extends ResourceLoader {
     }
 }
 
-async function fixture(entradas) {
+async function fixture(entradas, pessoas = [person]) {
     const root = path.resolve(__dirname, '..');
     const dom = new JSDOM(fs.readFileSync(path.join(root, 'vendas.html'), 'utf8'), {
         url: 'https://qa.local/vendas.html',
@@ -127,7 +127,7 @@ async function fixture(entradas) {
             w.alert = () => {};
             w.HTMLElement.prototype.scrollIntoView = () => {};
             w.__entradas = entradas;
-            w.localStorage.setItem('emissao_pessoas', JSON.stringify([person]));
+            w.localStorage.setItem('emissao_pessoas', JSON.stringify(pessoas));
             w.localStorage.setItem('emissao_vendas', JSON.stringify([]));
         }
     });
@@ -200,5 +200,120 @@ test('empty inbox keeps the card hidden', async () => {
     const { dom, w } = await fixture([]);
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(w.document.getElementById('entradasClaudeCard').style.display, 'none');
+    dom.window.close();
+});
+
+test('search finds people by words in any order, CPF digits or phone', () => {
+    const p = { nome: 'Pessoa Sintética de Teste', cpf: '123.456.789-09', telefone: '(51) 99999-1234' };
+    assert.equal(Entradas.pessoaCombinaBusca(p, 'pessoa teste'), true);
+    assert.equal(Entradas.pessoaCombinaBusca(p, 'teste pessoa'), true);
+    assert.equal(Entradas.pessoaCombinaBusca(p, 'pes sint'), true);
+    assert.equal(Entradas.pessoaCombinaBusca(p, 'sintetica'), true, 'accent-insensitive');
+    assert.equal(Entradas.pessoaCombinaBusca(p, '12345678909'), true);
+    assert.equal(Entradas.pessoaCombinaBusca(p, '+55 51 99999-1234'), true, 'phone with country code');
+    assert.equal(Entradas.pessoaCombinaBusca(p, 'pessoa outra'), false);
+    assert.equal(Entradas.pessoaCombinaBusca(p, '9999'), false, 'too few digits does not match phone');
+});
+
+test('similar people are only suggested, never chosen, and same first name ranks by shared surnames', () => {
+    const pessoas = [
+        { id: 'a', nome: 'Fulana Teste' },
+        { id: 'b', nome: 'Fulana Sobrenome Teste' },
+        { id: 'c', nome: 'Outra Pessoa', telefone: '11 98888-7777' },
+        { id: 'd', nome: 'Beltrano Teste' }
+    ];
+    const sug = Entradas.pessoasParecidas({ comprador: 'Fulána Sobrenome Teste Completo' }, pessoas);
+    assert.deepEqual(sug.map(s => s.id), ['b', 'a']);
+    const porTelefone = Entradas.pessoasParecidas({ comprador: 'Nome Diferente', telefone: '+55 (11) 98888-7777' }, pessoas);
+    assert.deepEqual(porTelefone.map(s => s.id), ['c']);
+    assert.equal(porTelefone[0].motivo, 'mesmo telefone');
+
+    const f = Entradas.mapearParaFormulario({ comprador: 'Fulana Nome Completo', vendido: 1 }, { clientes: pessoas });
+    assert.equal(f.clienteId, '', 'no automatic choice');
+    assert.deepEqual(f.sugestoesCliente.map(s => s.id), ['b', 'a'], 'tie keeps alphabetical order');
+    const exato = Entradas.mapearParaFormulario({ comprador: 'Fulana Teste', vendido: 1 }, { clientes: pessoas });
+    assert.equal(exato.clienteId, 'a');
+    assert.deepEqual(exato.sugestoesCliente, []);
+});
+
+test('Claude entry with a fuller name suggests the short existing record and can complete it without a duplicate', async () => {
+    const curto = { id: 'cliente-curto', tipo: 'cliente', nome: 'Fulana Sintetica', telefone: '(51) 90000-0000' };
+    const entradaNomeLongo = { ...entrada, id: 'entrada-2', chave: 'SINT88',
+        dados: { ...entrada.dados, localizador: 'SINT88', cliente: 'Fulana Sobrenome Longo', comprador: 'Fulana Sobrenome Longo' } };
+    const { dom, w, waitFor } = await fixture([entradaNomeLongo], [curto]);
+    const d = w.document;
+    await waitFor(() => d.getElementById('entradasClaudeCard').style.display === 'block');
+    w.lancarEntradaClaude('entrada-2');
+    assert.equal(d.getElementById('clienteId').value, '');
+    const caixa = d.getElementById('sugestoesClienteClaude');
+    assert.equal(caixa.style.display, 'block');
+    assert.match(caixa.textContent, /Fulana Sintetica/);
+
+    w.usarSugestaoCliente('cliente-curto');
+    assert.equal(d.getElementById('clienteId').value, 'cliente-curto');
+    assert.equal(caixa.style.display, 'none');
+
+    w.completarSugestaoCliente('cliente-curto', 'Fulana Sobrenome Longo');
+    assert.equal(d.getElementById('novoClienteNome').value, 'Fulana Sobrenome Longo');
+    assert.equal(d.getElementById('novoClienteTelefone').value, '(51) 90000-0000', 'keeps existing data');
+    await w.salvarCadastroClienteRapido();
+    const pessoas = JSON.parse(w.localStorage.getItem('emissao_pessoas'));
+    assert.equal(pessoas.length, 1, 'no duplicate person');
+    assert.equal(pessoas[0].id, 'cliente-curto');
+    assert.equal(pessoas[0].nome, 'Fulana Sobrenome Longo');
+    assert.equal(d.getElementById('clienteId').value, 'cliente-curto');
+    assert.equal(JSON.parse(w.localStorage.getItem('emissao_vendas')).length, 0, 'no sale saved yet');
+    dom.window.close();
+});
+
+test('the client search field finds a person typed with surname first', async () => {
+    const { dom, w } = await fixture([], [{ id: 'p1', tipo: 'cliente', nome: 'Fulana Sobrenome Teste' }]);
+    w.carregarClientes();
+    w.filtrarClientes('teste fulana');
+    assert.match(w.document.getElementById('listaClientesResultado').textContent, /Fulana Sobrenome Teste/);
+    dom.window.close();
+});
+
+test('creating a client warns about a likely duplicate and, on cancel, offers the existing record instead', async () => {
+    const curto = { id: 'cliente-curto', tipo: 'cliente', nome: 'Fulana Sintetica', telefone: '(51) 90000-0000' };
+    const { dom, w } = await fixture([], [curto]);
+    const d = w.document;
+    const avisos = [];
+    w.confirm = texto => { avisos.push(texto); return false; };
+    w.abrirModalVenda();
+    w.abrirCadastroClienteRapido();
+    d.getElementById('novoClienteNome').value = 'Fulana Sobrenome Longo';
+    await w.salvarCadastroClienteRapido();
+    assert.equal(avisos.length, 1);
+    assert.match(avisos[0], /Fulana Sintetica/);
+    assert.equal(JSON.parse(w.localStorage.getItem('emissao_pessoas')).length, 1, 'nothing created');
+    assert.match(d.getElementById('sugestoesClienteClaude').textContent, /Fulana Sintetica/);
+
+    w.confirm = () => true;
+    w.abrirCadastroClienteRapido();
+    d.getElementById('novoClienteNome').value = 'Fulana Sobrenome Longo';
+    await w.salvarCadastroClienteRapido();
+    assert.equal(JSON.parse(w.localStorage.getItem('emissao_pessoas')).length, 2, 'seller can still create a new one');
+    dom.window.close();
+});
+
+test('duplicate check matches CPF, phone, same name and incomplete records, and ignores unrelated people', async () => {
+    const pessoas = [
+        { id: '1', tipo: 'cliente', nome: 'Alfa Beta Gama', cpf: '123.456.789-09' },
+        { id: '2', tipo: 'cliente', nome: 'Delta Teste', telefone: '(11) 98888-7777', cpf: '987.654.321-00' },
+        { id: '3', tipo: 'cliente', nome: 'Curta Pessoa' },
+        { id: '4', tipo: 'passageiro', nome: 'Alfa Beta Gama' },
+        { id: '5', tipo: 'cliente', nome: 'Sem Relacao Nenhuma', cpf: '111.444.777-35' }
+    ];
+    const { dom, w } = await fixture([], pessoas);
+    const S = w.StorageManager;
+    const ids = dados => JSON.parse(JSON.stringify(S.cadastrosParecidos(dados, { tipo: 'cliente' }).map(a => a.pessoa.id)));
+    assert.deepEqual(ids({ nome: 'Outro Nome', cpf: '12345678909' }), ['1']);
+    assert.deepEqual(ids({ nome: 'Outro Nome', telefone: '+55 11 98888-7777' }), ['2']);
+    assert.deepEqual(ids({ nome: 'alfa beta gama' }), ['1']);
+    assert.deepEqual(ids({ nome: 'Alfa de Souza Gama' }), ['1']);
+    assert.deepEqual(ids({ nome: 'Curta Silva Completa' }), ['3']);
+    assert.deepEqual(ids({ nome: 'Delta Outro' }), [], 'complete record with same first name only is not flagged');
+    assert.deepEqual(ids({ nome: 'Ninguem Parecido' }), []);
     dom.window.close();
 });

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resgate de dados antigos - Voecomkennedy</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <meta name="robots" content="noindex">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!--
+        Página SÓ LEITURA. De propósito ela NÃO carrega auth.js, cloud-sync.js
+        nem app-bootstrap.js: entrar no sistema baixa a nuvem por cima do que
+        está guardado no navegador, e é justamente isso que queremos resgatar.
+    -->
+</head>
+<body class="bg-light">
+<div class="container py-4" style="max-width: 960px;">
+    <h1 class="h4 mb-1">Resgate de dados antigos deste navegador</h1>
+    <p class="text-muted mb-3">Procura vendas, pacotes e clientes que ficaram guardados só neste aparelho e nunca chegaram à nuvem. Não altera nada.</p>
+
+    <div class="alert alert-warning small">
+        <strong>Como usar:</strong> abra esta página no computador e no navegador que você usava no primeiro semestre,
+        <strong>antes de entrar no sistema</strong> nele. Depois clique em <strong>Baixar arquivo</strong> e mande o arquivo para o Claude conferir.
+        <div class="mt-1">Endereço lido agora: <code id="origem"></code>. Se naquela época você abria o sistema por outro endereço, os dados de lá não aparecem aqui.</div>
+    </div>
+
+    <div id="carregando" class="text-muted">Lendo os dados deste navegador...</div>
+
+    <div id="resultado" style="display:none;">
+        <div class="row g-3 mb-3">
+            <div class="col-4"><div class="card"><div class="card-body text-center"><div class="small text-muted">Vendas</div><div class="h3 mb-0" id="totVendas">0</div></div></div></div>
+            <div class="col-4"><div class="card"><div class="card-body text-center"><div class="small text-muted">Pacotes</div><div class="h3 mb-0" id="totPacotes">0</div></div></div></div>
+            <div class="col-4"><div class="card"><div class="card-body text-center"><div class="small text-muted">Pessoas</div><div class="h3 mb-0" id="totPessoas">0</div></div></div></div>
+        </div>
+
+        <button type="button" class="btn btn-primary mb-3" id="baixar">Baixar arquivo</button>
+
+        <div class="card mb-3">
+            <div class="card-header">Vendas e pacotes encontrados</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Tipo</th><th>Código</th><th>Nome</th><th>Detalhe</th><th>Data</th></tr></thead>
+                    <tbody id="tabela"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <details class="small">
+            <summary>Detalhe técnico (onde cada coisa estava guardada)</summary>
+            <ul id="fontes" class="mt-2"></ul>
+        </details>
+    </div>
+</div>
+
+<script src="js/resgate-local.js?v=1"></script>
+<script>
+(async function() {
+    const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.getElementById('origem').textContent = location.origin + location.pathname.replace(/resgate\.html$/, '');
+
+    const fontes = ResgateLocal.lerLocalStorage(window.localStorage);
+    try { fontes.push(...await ResgateLocal.lerIndexedDB(window.indexedDB)); } catch (e) { /* navegador sem suporte */ }
+    const analise = ResgateLocal.analisar(fontes);
+
+    document.getElementById('totVendas').textContent = analise.totais.vendas;
+    document.getElementById('totPacotes').textContent = analise.totais.pacotes;
+    document.getElementById('totPessoas').textContent = analise.totais.pessoas;
+
+    const linhas = analise.registros
+        .filter(r => r.tipo !== 'pessoa')
+        .map(r => ResgateLocal.resumoRegistro(r))
+        .sort((a, b) => String(a.data).localeCompare(String(b.data)));
+    document.getElementById('tabela').innerHTML = linhas.length
+        ? linhas.map(l => `<tr><td>${esc(l.tipo)}</td><td>${esc(l.codigo)}</td><td>${esc(l.nome)}</td><td>${esc(l.detalhe)}</td><td>${esc(String(l.data).slice(0, 10))}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="text-muted">Nenhuma venda ou pacote guardado neste navegador.</td></tr>';
+
+    document.getElementById('fontes').innerHTML = fontes
+        .map(f => `<li><code>${esc(f.nome)}</code> (${f.tamanho || 0} caracteres)</li>`).join('') || '<li>Nada guardado.</li>';
+
+    document.getElementById('baixar').addEventListener('click', () => {
+        const arquivo = {
+            geradoEm: new Date().toISOString(),
+            endereco: location.origin + location.pathname,
+            navegador: navigator.userAgent,
+            totais: analise.totais,
+            fontes: fontes.map(f => ({ nome: f.nome, valor: f.bruto !== undefined ? f.bruto : f.valor }))
+        };
+        const blob = new Blob([JSON.stringify(arquivo, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `resgate-voecomkennedy-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
+
+    document.getElementById('carregando').style.display = 'none';
+    document.getElementById('resultado').style.display = 'block';
+})();
+</script>
+</body>
+</html>

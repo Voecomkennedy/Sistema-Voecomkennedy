@@ -518,18 +518,18 @@
                         <div id="localizadoresContainer">
                             <div class="row localizador-item" data-index="1">
                                 <div class="col-md-4 mb-3">
-                                    <label for="localizador_1" class="form-label">Localizador 1 *</label>
+                                    <label for="localizador_1" class="form-label">Localizador 1 <span class="text-muted small">(ou nº da compra) *</span></label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control localizador-input" id="localizador_1" required placeholder="Ex: HGPTGK">
+                                        <input type="text" class="form-control localizador-input" id="localizador_1" placeholder="Ex: HGPTGK" oninput="validarLocalizadorOuCompra()">
                                         <button type="button" class="btn btn-outline-success" onclick="adicionarLocalizador()" title="Adicionar outro localizador">
                                             <i class="bi bi-plus-lg"></i>
                                         </button>
                                     </div>
                                 </div>
                                 <div class="col-md-4 mb-3">
-                                    <label for="numeroCompra" class="form-label">Número da Compra</label>
-                                    <input type="text" class="form-control" id="numeroCompra" placeholder="Ex: A95Z4975MDUI">
-                                    <small class="text-muted">Opcional - algumas companhias fornecem</small>
+                                    <label for="numeroCompra" class="form-label">Número da Compra/Reserva <span class="text-muted small">(ou localizador) *</span></label>
+                                    <input type="text" class="form-control" id="numeroCompra" placeholder="Ex: LA9572332CTYA" oninput="validarLocalizadorOuCompra()">
+                                    <small class="text-muted">Basta um dos dois: localizador ou número da compra/reserva (ex.: LATAM sem localizador, Hotel Do).</small>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label for="companhiaAerea" class="form-label">Companhia Aérea *</label>
@@ -915,7 +915,7 @@
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=1"></script>
-    <script src="js/storage.js?v=20"></script>
+    <script src="js/storage.js?v=21"></script>
     <script src="js/entradas-claude.js?v=2"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
@@ -1813,6 +1813,17 @@
             atualizarCamposLinksRastreamento([]);
         }
 
+        // A venda precisa de pelo menos um código: localizador OU número da compra/reserva.
+        // Algumas emissões (LATAM, hotéis) só trazem o número da compra.
+        function validarLocalizadorOuCompra() {
+            const campo = document.getElementById('localizador_1');
+            if (!campo) return true;
+            const temCodigo = obterLocalizadores().length > 0 ||
+                document.getElementById('numeroCompra').value.trim() !== '';
+            campo.setCustomValidity(temCodigo ? '' : 'Informe o localizador ou o número da compra/reserva.');
+            return temCodigo;
+        }
+
         function obterLocalizadores() {
             const inputs = document.querySelectorAll('.localizador-input');
             const localizadores = [];
@@ -2515,6 +2526,7 @@
             calcularMargem();
             validarValoresFinanceiros();
             validarDatasVenda();
+            validarLocalizadorOuCompra();
             if (!form.checkValidity()) {
                 const invalido = [...form.elements].find(el => el.willValidate && !el.validity.valid);
                 if (invalido) DateFields.focus(invalido);
@@ -2933,6 +2945,9 @@
                 } else {
                     localizadoresTexto = 'Localizador: N/A';
                 }
+                if ((!Array.isArray(venda.localizadores) || !venda.localizadores.length) && !venda.localizador && venda.numeroCompra) {
+                    localizadoresTexto = `Nº da compra: ${venda.numeroCompra}`;
+                }
 
                 doc.text(localizadoresTexto, 105, 64, { align: 'center' });
 
@@ -3152,7 +3167,7 @@
                 doc.text(`Documento gerado em: ${new Date().toLocaleString('pt-BR')}`, 105, footerY + 16, { align: 'center' });
 
                 // Salvar PDF - usar primeiro localizador para nome do arquivo
-                const primeiroLoc = Array.isArray(venda.localizadores) ? venda.localizadores[0] : (venda.localizador || 'SEM-LOC');
+                const primeiroLoc = (Array.isArray(venda.localizadores) && venda.localizadores[0]) || venda.localizador || venda.numeroCompra || 'SEM-LOC';
                 doc.save(`reserva-${primeiroLoc}.pdf`);
                 Utils.showSuccess('PDF gerado com sucesso!');
             } catch (error) {

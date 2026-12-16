@@ -818,6 +818,12 @@
                             </div>
                         </div>
                     </form>
+
+                    <!-- Documentos da venda (cartão, comprovante, voucher) -->
+                    <div class="border-top pt-3 mt-2" id="secaoDocumentosVenda">
+                        <h6 class="mb-2"><i class="bi bi-paperclip me-2"></i>Documentos</h6>
+                        <div id="documentosVenda"></div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -2378,6 +2384,19 @@
         }
 
         // Abrir modal para nova venda
+        // Documentos da venda: lista e botão de anexar (js/venda-documentos.js).
+        function mostrarDocumentosVenda(venda) {
+            const alvo = document.getElementById('documentosVenda');
+            if (!alvo) return;
+            if (!window.VendaDocumentos) {
+                alvo.innerHTML = '<p class="text-muted small mb-0">Documentos indisponíveis. Recarregue a página.</p>';
+                return;
+            }
+            window.VendaDocumentos.montarPainel(alvo, venda).catch(e => {
+                alvo.innerHTML = '<p class="text-danger small mb-0">' + Utils.escapeHTML(e.message || 'Erro ao carregar documentos.') + '</p>';
+            });
+        }
+
         function abrirModalVenda(vendaId = null) {
             vendaEditandoId = vendaId;
             StorageManager.abrirEditor('VENDAS', vendaId);
@@ -2498,6 +2517,7 @@
             }
 
             modalVenda.show();
+            mostrarDocumentosVenda(vendaId ? StorageManager.getVendaById(vendaId) : null);
 
             // Configurar autocomplete após modal abrir (na primeira vez)
             setTimeout(() => {
@@ -3487,6 +3507,7 @@
     <script src="js/app-bootstrap.js?v=13"></script>
     <script src="js/card-rates.js?v=2"></script>
     <script src="js/card-rates-ui.js?v=1"></script>
+    <script src="js/venda-documentos.js?v=1"></script>
     <script>
         window.addEventListener('card-rates:changed', () => {
             for (const option of document.getElementById('parcelas').options) {

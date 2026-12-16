@@ -46,10 +46,18 @@
         return codigosDoTexto(documento.localizador).some(codigo => daVenda.has(codigo));
     }
 
+    // Documentos ativos da venda (os da lixeira ficam de fora).
     function documentosDaVenda(documentos, venda) {
         return (documentos || [])
-            .filter(doc => pertenceAVenda(doc, venda))
+            .filter(doc => !doc.excluido_em && pertenceAVenda(doc, venda))
             .sort((a, b) => String(b.criado_em || '').localeCompare(String(a.criado_em || '')));
+    }
+
+    // Documentos da venda que estão na lixeira (podem ser restaurados).
+    function lixeiraDaVenda(documentos, venda) {
+        return (documentos || [])
+            .filter(doc => doc.excluido_em && pertenceAVenda(doc, venda))
+            .sort((a, b) => String(b.excluido_em || '').localeCompare(String(a.excluido_em || '')));
     }
 
     function validarArquivo(arquivo) {
@@ -94,7 +102,7 @@
         const linhas = [];
         for (let inicio = 0; ; inicio += 500) {
             const { data, error } = await cliente().from(TABELA)
-                .select('id,venda_id,localizador,tipo,nome,mime,tamanho,caminho,origem,criado_em')
+                .select('id,venda_id,localizador,tipo,nome,mime,tamanho,caminho,origem,criado_em,excluido_em')
                 .eq('user_id', uid).order('criado_em', { ascending: false }).range(inicio, inicio + 499);
             if (error) throw new Error('Não foi possível carregar os documentos.');
             linhas.push(...(data || []));
@@ -121,7 +129,7 @@
             tamanho: arquivo.size,
             caminho,
             origem: 'manual'
-        }).select('id,venda_id,localizador,tipo,nome,mime,tamanho,caminho,origem,criado_em').single();
+        }).select('id,venda_id,localizador,tipo,nome,mime,tamanho,caminho,origem,criado_em,excluido_em').single();
         if (error || !data) {
             await cliente().storage.from(BUCKET).remove([caminho]).catch(() => {});
             throw new Error('O arquivo subiu, mas não foi registrado. Tente de novo.');
@@ -143,11 +151,17 @@
         }
     }
 
+    // Excluir não apaga: o documento vai para a lixeira e o arquivo continua guardado.
     async function excluir(documento) {
-        const rem = await cliente().storage.from(BUCKET).remove([documento.caminho]);
-        if (rem.error) throw new Error('Não foi possível excluir o arquivo.');
-        const { error } = await cliente().from(TABELA).delete().eq('id', documento.id);
-        if (error) throw new Error('O arquivo foi apagado, mas o registro ficou. Recarregue a página.');
+        const quando = new Date().toISOString();
+        const { error } = await cliente().from(TABELA).update({ excluido_em: quando }).eq('id', documento.id);
+        if (error) throw new Error('Não foi possível mover o documento para a lixeira.');
+        return quando;
+    }
+
+    async function restaurar(documento) {
+        const { error } = await cliente().from(TABELA).update({ excluido_em: null }).eq('id', documento.id);
+        if (error) throw new Error('Não foi possível restaurar o documento.');
     }
 
     function escapar(texto) {
@@ -166,7 +180,8 @@
                 <small class="text-muted">${escapar(doc.nome)} · ${escapar(tamanhoLegivel(doc.tamanho))} · ${escapar(dataLegivel(doc.criado_em))}${doc.origem === 'claude' ? ' · enviado pelo Claude' : ''}</small>
             </div>
             <button type="button" class="btn btn-sm btn-outline-primary" data-acao="abrir">Abrir</button>
-            ${podeExcluir ? '<button type="button" class="btn btn-sm btn-outline-danger" data-acao="excluir" title="Excluir"><i class="bi bi-trash"></i></button>' : ''}
+            ${doc.excluido_em ? '<button type="button" class="btn btn-sm btn-outline-success" data-acao="restaurar">Restaurar</button>'
+                : podeExcluir ? '<button type="button" class="btn btn-sm btn-outline-danger" data-acao="excluir" title="Mover para a lixeira"><i class="bi bi-trash"></i></button>' : ''}
         </li>`;
     }
 
@@ -181,8 +196,10 @@
         let documentos = [];
         const desenhar = (mensagem = '', erro = false) => {
             const lista = documentosDaVenda(documentos, venda);
+            const lixeira = lixeiraDaVenda(documentos, venda);
             container.innerHTML = `
                 ${lista.length ? `<ul class="list-group mb-3">${lista.map(d => linhaHTML(d, true)).join('')}</ul>` : '<p class="text-muted small">Nenhum documento anexado ainda.</p>'}
+                ${lixeira.length ? `<details class="mb-3"><summary class="small text-muted">Lixeira (${lixeira.length})</summary><ul class="list-group mt-2">${lixeira.map(d => linhaHTML(d, false)).join('')}</ul></details>` : ''}
                 <div class="row g-2 align-items-end">
                     <div class="col-sm-4">
                         <label class="form-label small mb-1" for="docTipo">Tipo</label>
@@ -216,11 +233,16 @@
             try {
                 if (acao === 'abrir') await abrir(doc);
                 if (acao === 'excluir') {
-                    if (!root.confirm(`Excluir "${doc.nome}"? O arquivo será apagado do sistema.`)) return;
+                    if (!root.confirm(`Mover "${doc.nome}" para a lixeira? Você pode restaurar depois.`)) return;
                     botao.disabled = true;
-                    await excluir(doc);
-                    documentos = documentos.filter(d => d.id !== doc.id);
-                    desenhar('Documento excluído.');
+                    doc.excluido_em = await excluir(doc);
+                    desenhar('Documento movido para a lixeira.');
+                }
+                if (acao === 'restaurar') {
+                    botao.disabled = true;
+                    await restaurar(doc);
+                    doc.excluido_em = null;
+                    desenhar('Documento restaurado.');
                 }
             } catch (e) { desenhar(e.message, true); }
         };
@@ -242,9 +264,9 @@
 
     const api = {
         ROTULOS, LIMITE, TIPOS_ARQUIVO,
-        normalizarCodigo, codigosDoTexto, codigosDaVenda, pertenceAVenda, documentosDaVenda,
+        normalizarCodigo, codigosDoTexto, codigosDaVenda, pertenceAVenda, documentosDaVenda, lixeiraDaVenda,
         validarArquivo, nomeSeguro, tamanhoLegivel,
-        listarTodos, enviar, abrir, excluir, montarPainel, linhaHTML
+        listarTodos, enviar, abrir, excluir, restaurar, montarPainel, linhaHTML
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.VendaDocumentos = api;

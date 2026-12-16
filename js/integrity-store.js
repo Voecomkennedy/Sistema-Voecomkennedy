@@ -382,6 +382,44 @@
                 return restored;
             }, { label: 'recuperacao-seletiva', resultKey: 'emissao_cotacoes', expectedRevision: preview.expectedRevision,
                 expected: [{ key: 'emissao_cotacoes', id: preview.id, value: preview.before }] });
+        },
+        // Recuperação seletiva de uma venda ou de um cliente/pessoa a partir de uma versão do histórico.
+        // Só o registro escolhido muda; o resto da conta fica como está e a troca vira uma nova versão.
+        async previewRecord(source, key, id) {
+            if (!['emissao_vendas', 'emissao_pessoas'].includes(key)) throw error('RECOVERY_KIND', 'Tipo de registro não suportado.');
+            await this.refresh();
+            const historical = source?.[key]?.find(item => String(item.id) === String(id));
+            if (!historical) throw error('RECOVERY_ABSENT', 'Registro ausente da versão escolhida.');
+            const current = this.state.body[key].find(item => String(item.id) === String(id)) || null;
+            if (key === 'emissao_vendas' && historical.clienteId != null && historical.clienteId !== '' &&
+                !this.state.body.emissao_pessoas.some(item => String(item.id) === String(historical.clienteId)))
+                throw error('RECOVERY_CONTACT', 'O cliente desta venda não existe mais nos dados atuais. Recupere primeiro o cliente e depois a venda.');
+            return { owner: this.owner, expectedRevision: this.state.revision, key, id, before: clone(current), after: clone(historical) };
+        },
+        restoreRecord(preview) {
+            if (preview.owner !== this.owner) return Promise.reject(error('INTEGRITY_SCOPE', 'Prévia pertence a outra conta.'));
+            const key = preview.key;
+            if (!['emissao_vendas', 'emissao_pessoas'].includes(key)) return Promise.reject(error('RECOVERY_KIND', 'Tipo de registro não suportado.'));
+            return this.transact(context => {
+                if (String(preview.after.id) !== String(preview.id)) throw error('RECOVERY_ID', 'A recuperação não pode trocar a identidade do registro.');
+                const existing = context[key].find(item => String(item.id) === String(preview.id));
+                const agora = new Date().toISOString();
+                const restored = clone(preview.after);
+                if (key === 'emissao_vendas') {
+                    if (restored.clienteId != null && restored.clienteId !== '' &&
+                        !context.emissao_pessoas.some(person => String(person.id) === String(restored.clienteId)))
+                        throw error('RECOVERY_CONTACT', 'O cliente desta venda não existe mais nos dados atuais.');
+                    // Mantém o histórico de alterações mais completo e registra a recuperação.
+                    const base = Array.isArray(existing?.historicoAlteracoes) && existing.historicoAlteracoes.length >= (restored.historicoAlteracoes || []).length
+                        ? existing.historicoAlteracoes : (restored.historicoAlteracoes || []);
+                    restored.historicoAlteracoes = [...clone(base), { data: agora, acao: 'recuperacao', campos: [] }];
+                    restored.dataAtualizacao = agora;
+                }
+                if (existing) context[key][context[key].indexOf(existing)] = restored;
+                else context[key].push(restored);
+                return restored;
+            }, { label: 'recuperacao-seletiva', resultKey: key, expectedRevision: preview.expectedRevision,
+                expected: [{ key, id: preview.id, value: preview.before }] });
         }
     };
     global.IntegrityStore = Store;

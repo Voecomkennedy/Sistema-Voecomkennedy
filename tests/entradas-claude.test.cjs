@@ -153,7 +153,11 @@ test('inbox lists pending Claude sales, fills the normal form and marks the entr
     assert.match(d.getElementById('entradasClaudeLista').textContent, /SINT77/);
     assert.equal(JSON.parse(w.localStorage.getItem('emissao_vendas')).length, 0, 'listing writes nothing');
 
+    // Simula o quadro de documentos de uma venda aberta antes (ex.: Bruno).
+    d.getElementById('documentosVenda').innerHTML = '<ul><li data-doc-id="x">documento-da-venda-anterior.pdf</li></ul>';
     w.lancarEntradaClaude('entrada-1');
+    assert.ok(!d.getElementById('documentosVenda').textContent.includes('documento-da-venda-anterior'), 'documents of the previous sale are cleared');
+    assert.match(d.getElementById('documentosVenda').textContent, /Salve a venda primeiro/);
     assert.equal(d.getElementById('clienteId').value, person.id);
     assert.equal(d.getElementById('origem').value, 'BSB');
     assert.equal(d.getElementById('localizador_1').value, 'SINT77');

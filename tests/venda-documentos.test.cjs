@@ -113,3 +113,30 @@ test('anexar, abrir e excluir usam a pasta privada e o registro do usuário', as
         await assert.rejects(Docs.enviar({ id: 'v1' }, { name: 'a.zip', type: 'application/zip', size: 5 }, 'outro'), /Formato/);
     } finally { delete global.getSupabaseClient; delete global.Auth; dom.window.close(); }
 });
+
+test('painel de outra venda não fica com os cliques nem com a lista da venda anterior', async () => {
+    const dom = new JSDOM('<div id="alvo"></div>');
+    const alvo = dom.window.document.getElementById('alvo');
+    let liberar;
+    const espera = new Promise(r => { liberar = r; });
+    const antes = { Auth: globalThis.Auth, getSupabaseClient: globalThis.getSupabaseClient };
+    globalThis.Auth = { getUserId: async () => 'u1' };
+    globalThis.getSupabaseClient = () => ({
+        from: () => ({ select: () => ({ eq: () => ({ order: () => ({ range: async () => { await espera; return { data: [{ id: 'd1', venda_id: 'v1', tipo: 'cartao', nome: 'da-venda-1.pdf', mime: 'application/pdf', criado_em: '2026-12-16T12:00:00Z' }], error: null }; } }) }) }) })
+    });
+    try {
+        const carregandoV1 = Docs.montarPainel(alvo, venda);
+        // Antes de a venda 1 terminar de carregar, o formulário passa para uma venda nova.
+        await Docs.montarPainel(alvo, null);
+        liberar();
+        await carregandoV1;
+        assert.match(alvo.textContent, /Salve a venda primeiro/);
+        assert.ok(!alvo.textContent.includes('da-venda-1.pdf'));
+        assert.equal(alvo.onclick, null);
+        assert.equal(alvo.onchange, null);
+    } finally {
+        globalThis.Auth = antes.Auth;
+        globalThis.getSupabaseClient = antes.getSupabaseClient;
+        dom.window.close();
+    }
+});

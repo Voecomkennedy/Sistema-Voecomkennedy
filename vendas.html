@@ -2614,6 +2614,9 @@
         function prepararFormularioVendaLimpo() {
             sairModoLeituraVenda();
             entradaClaudeId = null;
+            // Limpa os documentos da venda aberta antes (caixa de entrada e cotação
+            // reaproveitam este formulário e não podem mostrar anexos de outra venda).
+            mostrarDocumentosVenda(null);
             esconderSugestoesCliente();
             document.getElementById('origemVenda').value = 'nao_informado';
             vendaSalvaNoFormularioId = null;
@@ -4045,7 +4048,7 @@
     <script src="js/app-bootstrap.js?v=13"></script>
     <script src="js/card-rates.js?v=2"></script>
     <script src="js/card-rates-ui.js?v=1"></script>
-    <script src="js/venda-documentos.js?v=2"></script>
+    <script src="js/venda-documentos.js?v=3"></script>
     <script>
         window.addEventListener('card-rates:changed', () => {
             for (const option of document.getElementById('parcelas').options) {

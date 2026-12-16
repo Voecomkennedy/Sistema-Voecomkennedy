@@ -188,6 +188,15 @@
     // Painel completo (lista + anexar) para o formulário da venda.
     async function montarPainel(container, venda) {
         if (!container) return;
+        // O mesmo quadro serve para todas as vendas. Antes de desenhar outra,
+        // solta os cliques da venda anterior: sem isso, a lixeira e o anexar
+        // continuavam agindo na venda aberta antes (ex.: lançar da caixa de
+        // entrada depois de abrir outra venda).
+        container.onclick = null;
+        container.onchange = null;
+        const vez = String((Number(container.dataset.painelVez) || 0) + 1);
+        container.dataset.painelVez = vez;
+        const aindaEsta = () => container.dataset.painelVez === vez;
         if (!venda || !venda.id) {
             container.innerHTML = '<p class="text-muted small mb-0">Salve a venda primeiro. Depois abra de novo para anexar documentos.</p>';
             return;
@@ -217,9 +226,11 @@
         };
         try {
             documentos = await listarTodos();
+            // Se outra venda foi aberta enquanto carregava, não desenha esta por cima.
+            if (!aindaEsta()) return;
             desenhar();
         } catch (e) {
-            container.innerHTML = `<p class="text-danger small mb-0">${escapar(e.message)}</p>`;
+            if (aindaEsta()) container.innerHTML = `<p class="text-danger small mb-0">${escapar(e.message)}</p>`;
             return;
         }
         container.onclick = async evento => {

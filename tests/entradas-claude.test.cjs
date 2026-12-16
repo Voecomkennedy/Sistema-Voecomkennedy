@@ -42,7 +42,7 @@ test('mapping fills only what the Claude entry states and never guesses ambiguou
     assert.match(f.observacoes, /exemplo\.invalid\/cartao/);
 });
 
-test('ambiguous names, mixed payment and unknown carriers stay blank for the seller', () => {
+test('ambiguous names and unknown carriers stay blank; mixed payment opens empty parts for the seller', () => {
     const f = Entradas.mapearParaFormulario({
         localizador: 'CCC333', comprador: 'Nome Repetido', companhia: 'Companhia Desconhecida',
         pagamento: 'Cartão 4x + Pix', fornecedor: 'Ninguém cadastrado', vendido: 500, custo: 450, recebido: 500
@@ -54,7 +54,8 @@ test('ambiguous names, mixed payment and unknown carriers stay blank for the sel
     assert.equal(f.clienteId, '');
     assert.equal(f.nomeBuscaCliente, 'Nome Repetido');
     assert.equal(f.companhiaAerea, '');
-    assert.equal(f.formaPagamento, '');
+    assert.equal(f.formaPagamento, 'misto');
+    assert.deepEqual(f.pagamentos, []);
     assert.equal(f.fornecedorId, '');
     assert.equal(f.statusPagamento, 'recebido');
     assert.equal(f.origemVenda, 'nao_informado');

@@ -44,20 +44,48 @@
         return porNome.length === 1 ? porNome[0].codigo : '';
     }
 
+    function jurosNoTexto(t) {
+        if (t.includes('sem juros') || t.includes('s/ juros')) return 'sem_juros';
+        if (t.includes('com juros')) return 'com_juros';
+        return '';
+    }
+
     // Só sugere forma de pagamento quando o texto deixa claro.
     function formaPagamento(texto) {
         const t = normalizar(texto);
         if (!t) return { forma: '', parcelas: 1 };
-        const temPix = t.includes('pix');
+        const temPix = t.includes('pix') || t.includes('dinheiro');
         const temCartao = t.includes('cartao') || t.includes('credito');
-        if (temPix && temCartao) return { forma: '', parcelas: 1 }; // misto: vendedor escolhe
+        // Misto: abre as partes vazias para o vendedor conferir os valores.
+        if (temPix && temCartao) return { forma: 'misto', parcelas: 1 };
         const vezes = t.match(/(\d{1,2})\s*x/);
         if (temCartao && vezes && Number(vezes[1]) > 1) {
-            return { forma: 'credito_parcelado', parcelas: Number(vezes[1]) };
+            return {
+                forma: 'credito_parcelado', parcelas: Number(vezes[1]),
+                juros: jurosNoTexto(t), por: t.includes('operadora') ? 'operadora' : ''
+            };
         }
         if (temCartao) return { forma: 'credito', parcelas: 1 };
         if (temPix) return { forma: 'pix', parcelas: 1 };
         return { forma: '', parcelas: 1 };
+    }
+
+    const FORMAS_PARTE = ['pix', 'dinheiro', 'debito', 'credito', 'credito_parcelado'];
+
+    // Partes de um pagamento misto vindas do Claude: [{forma, valor, parcelas, juros, por}].
+    function partesPagamento(lista) {
+        if (!Array.isArray(lista)) return [];
+        return lista.map(item => {
+            const i = item || {};
+            const forma = FORMAS_PARTE.includes(i.forma) ? i.forma : formaPagamento(i.forma).forma;
+            const parte = { forma: FORMAS_PARTE.includes(forma) ? forma : '', valor: numero(i.valor) };
+            if (parte.forma === 'credito_parcelado') {
+                parte.parcelas = parseInt(i.parcelas, 10) || 2;
+                parte.juros = ['sem_juros', 'com_juros'].includes(i.juros) ? i.juros : (jurosNoTexto(normalizar(i.juros)) || 'sem_juros');
+                parte.por = ['operadora', 'agencia'].includes(i.por) ? i.por : 'operadora';
+            }
+            return parte;
+        }).filter(p => p.forma || p.valor !== null);
     }
 
     function origemVenda(texto, opcoes) {
@@ -171,6 +199,17 @@
         const custo = numero(d.custo);
         const recebido = numero(d.recebido);
         const pagamento = formaPagamento(d.pagamento);
+        const partes = partesPagamento(d.pagamentos);
+        if (partes.length >= 2) pagamento.forma = 'misto';
+        const TIPOS = ['aereo', 'pacote', 'hotel', 'veiculo', 'servico'];
+        const tipo = TIPOS.includes(d.tipo) ? d.tipo : 'aereo';
+        const nomeHotel = String(d.nome_hotel || d.hotel || '');
+        // Pacote só tem aéreo quando a entrada traz dados de voo.
+        const pacoteComAereo = Boolean(d.companhia || d.data_ida || d.origem);
+        const semVazios = obj => {
+            const limpo = Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v));
+            return Object.keys(limpo).length ? limpo : null;
+        };
         const cliente = pessoaPorNomeExato(d.comprador || d.cliente, contexto.clientes);
         const fornecedor = fornecedorNoTexto(d.fornecedor, contexto.fornecedores);
         const passageiros = Math.max(1, Math.min(9, parseInt(d.passageiros, 10) || 1));
@@ -196,8 +235,18 @@
         if (d.hotel_pdf) linhasObs.push(`Voucher do hotel: ${d.hotel_pdf}`);
 
         return {
-            tipoVenda: d.tipo === 'pacote' ? 'pacote' : 'aereo',
-            nomeHotel: d.tipo === 'pacote' ? String(d.nome_hotel || '') : '',
+            tipoVenda: tipo,
+            itensPacote: tipo === 'pacote'
+                ? { aereo: pacoteComAereo, hotel: Boolean(nomeHotel || d.checkin), veiculo: Boolean(d.locadora) }
+                : {},
+            nomeHotel: tipo === 'pacote' || tipo === 'hotel' ? nomeHotel : '',
+            hotel: tipo === 'pacote' || tipo === 'hotel'
+                ? semVazios({ cidade: d.cidade, checkin: d.checkin, checkout: d.checkout }) : null,
+            veiculo: tipo === 'veiculo' || (tipo === 'pacote' && d.locadora)
+                ? semVazios({ locadora: d.locadora, cidade: d.cidade, retirada: d.retirada, devolucao: d.devolucao }) : null,
+            servico: tipo === 'servico'
+                ? semVazios({ descricao: d.descricao || d.servico, data: d.data_servico || d.data_venda, referencia: d.referencia }) : null,
+            numeroCompra: String(d.numero_compra || '').toUpperCase(),
             localizadores: separarLocalizadores(d.localizador),
             origem: String(d.origem || '').toUpperCase(),
             destino: String(d.destino || '').toUpperCase(),
@@ -213,6 +262,9 @@
             origemVenda: origemVenda(d.origem_venda, contexto.origensVenda),
             formaPagamento: pagamento.forma,
             parcelas: pagamento.parcelas,
+            parcelamentoJuros: ['sem_juros', 'com_juros'].includes(d.juros) ? d.juros : (pagamento.juros || ''),
+            parcelamentoPor: ['operadora', 'agencia'].includes(d.parcelado_por) ? d.parcelado_por : (pagamento.por || ''),
+            pagamentos: pagamento.forma === 'misto' ? partes : [],
             valorVenda: vendido,
             valorCusto: custo,
             statusPagamento,
@@ -225,7 +277,7 @@
 
     function resumo(entrada) {
         const d = (entrada && entrada.dados) || {};
-        const rota = [d.origem, d.destino].filter(Boolean).join(' → ');
+        const rota = [d.origem, d.destino].filter(Boolean).join(' → ') || String(d.nome_hotel || d.locadora || d.descricao || '');
         return {
             id: entrada && entrada.id,
             localizador: (entrada && entrada.chave) || d.localizador || '',
@@ -234,7 +286,7 @@
             dataVenda: d.data_venda || '',
             dataIda: d.data_ida || '',
             valor: formatarMoeda(d.vendido),
-            tipo: d.tipo === 'pacote' ? 'Pacote' : 'Passagem'
+            tipo: ({ pacote: 'Pacote', hotel: 'Hotel', veiculo: 'Aluguel de veículo', servico: 'Serviço' })[d.tipo] || 'Passagem'
         };
     }
 
@@ -269,7 +321,7 @@
     }
 
     const api = {
-        normalizar, separarLocalizadores, codigoCompanhia, formaPagamento, origemVenda,
+        normalizar, separarLocalizadores, codigoCompanhia, formaPagamento, partesPagamento, origemVenda,
         pessoaPorNomeExato, pessoaCombinaBusca, pessoasParecidas, fornecedorNoTexto, mapearParaFormulario, resumo,
         listarPendentes,
         marcarLancada: (id, vendaId) => marcar(id, 'lancada', vendaId == null ? null : String(vendaId)),

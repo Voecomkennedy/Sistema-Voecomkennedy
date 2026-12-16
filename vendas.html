@@ -168,6 +168,9 @@
                                     <option value="todos">Todos</option>
                                     <option value="aereo">Passagem</option>
                                     <option value="pacote">Pacote</option>
+                                    <option value="hotel">Hotel</option>
+                                    <option value="veiculo">Aluguel de veículo</option>
+                                    <option value="servico">Serviço</option>
                                 </select>
                             </div>
                             <div class="col-md-3 mb-2">
@@ -410,10 +413,11 @@
                         </div>
 
                         <!-- Quantidade de Passageiros -->
-                        <h6 class="mb-3 mt-4"><i class="bi bi-people-fill me-2"></i>Passageiros</h6>
+                        <div id="secaoPassageiros">
+                        <h6 class="mb-3 mt-4"><i class="bi bi-people-fill me-2"></i><span id="tituloPassageiros">Passageiros</span></h6>
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label for="quantidadePassageiros" class="form-label">Quantas pessoas vão viajar? *</label>
+                                <label for="quantidadePassageiros" class="form-label"><span id="rotuloQtdPassageiros">Quantas pessoas vão viajar? *</span></label>
                                 <select class="form-select" id="quantidadePassageiros" required onchange="gerarCamposPassageiros()">
                                     <option value="">Selecione</option>
                                     <option value="1">1 Passageiro</option>
@@ -431,6 +435,8 @@
 
                         <!-- Campos Dinâmicos de Passageiros -->
                         <div id="camposPassageiros"></div>
+                        <small class="text-muted mb-2" id="avisoPassageirosOpcional" style="display:none;">Opcional. Basta o cliente como titular da reserva; inclua outras pessoas só se quiser.</small>
+                        </div>
 
                         <!-- Tipo da Venda -->
                         <h6 class="mb-3 mt-4"><i class="bi bi-tags-fill me-2"></i>Tipo da Venda</h6>
@@ -447,17 +453,33 @@
                             </div>
                             <div class="row">
                             <div class="col-md-12 mb-3">
-                                <div class="btn-group" role="group" aria-label="Tipo da venda">
+                                <div class="btn-group flex-wrap" role="group" aria-label="Tipo da venda">
                                     <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaAereo" value="aereo" checked onchange="toggleTipoVenda()">
                                     <label class="btn btn-outline-primary" for="tipoVendaAereo">
                                         <i class="bi bi-airplane me-1"></i>Somente aéreo
                                     </label>
 
-                                    <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaPacote" value="pacote" onchange="toggleTipoVenda()">
+                                    <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaPacote" value="pacote" onchange="toggleTipoVenda(true)">
                                     <label class="btn btn-outline-primary" for="tipoVendaPacote">
                                         <i class="bi bi-box-seam me-1"></i>Pacote
                                     </label>
+
+                                    <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaHotel" value="hotel" onchange="toggleTipoVenda()">
+                                    <label class="btn btn-outline-primary" for="tipoVendaHotel">
+                                        <i class="bi bi-building me-1"></i>Só hotel
+                                    </label>
+
+                                    <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaVeiculo" value="veiculo" onchange="toggleTipoVenda()">
+                                    <label class="btn btn-outline-primary" for="tipoVendaVeiculo">
+                                        <i class="bi bi-car-front me-1"></i>Aluguel de veículo
+                                    </label>
+
+                                    <input type="radio" class="btn-check" name="tipoVenda" id="tipoVendaServico" value="servico" onchange="toggleTipoVenda()">
+                                    <label class="btn btn-outline-primary" for="tipoVendaServico">
+                                        <i class="bi bi-tools me-1"></i>Serviço
+                                    </label>
                                 </div>
+                                <small class="d-block text-muted mt-1">Só hotel, veículo e serviço não pedem companhia aérea nem voo, e não entram no check-in nem nas mensagens automáticas de voo.</small>
                             </div>
                         </div>
                         <div id="camposPacoteVenda" class="border rounded bg-light p-3 mb-3" style="display:none;">
@@ -465,13 +487,13 @@
                             <div class="row">
                                 <div class="col-md-4 col-sm-6 mb-2">
                                     <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiAereo" checked>
+                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiAereo" onchange="toggleTipoVenda()" checked>
                                         <label class="form-check-label" for="pacoteIncluiAereo">Aéreo</label>
                                     </div>
                                 </div>
                                 <div class="col-md-4 col-sm-6 mb-2">
                                     <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiHotel">
+                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiHotel" onchange="toggleTipoVenda()">
                                         <label class="form-check-label" for="pacoteIncluiHotel">Hotel</label>
                                     </div>
                                 </div>
@@ -483,7 +505,7 @@
                                 </div>
                                 <div class="col-md-4 col-sm-6 mb-2">
                                     <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiVeiculo">
+                                        <input class="form-check-input" type="checkbox" id="pacoteIncluiVeiculo" onchange="toggleTipoVenda()">
                                         <label class="form-check-label" for="pacoteIncluiVeiculo">Aluguel de veículo</label>
                                     </div>
                                 </div>
@@ -500,19 +522,76 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="row mt-2">
-                                <div class="col-md-8">
-                                    <label class="form-label" for="nomeHotelPacote">Nome do hotel</label>
-                                    <input type="text" class="form-control" id="nomeHotelPacote"
-                                           placeholder="Ex: Hotel Plaza Kansas City"
-                                           oninput="sincronizarHotelPacote()">
-                                    <small class="text-muted">Opcional. Ao preencher, o item Hotel será marcado automaticamente.</small>
+                        </div>
+
+                        <!-- Hotel (venda só de hotel ou pacote com hotel) -->
+                        <div id="camposHotelVenda" class="border rounded p-3 mb-3" style="display:none;">
+                            <div class="fw-semibold mb-2"><i class="bi bi-building me-1"></i>Hotel</div>
+                            <div class="row">
+                                <div class="col-md-8 mb-2">
+                                    <label class="form-label" for="nomeHotelPacote">Nome do hotel <span class="obrigatorio-hotel">*</span></label>
+                                    <input type="text" class="form-control" id="nomeHotelPacote" placeholder="Ex: Nobile Suítes Del Rio">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="hotelCidade">Cidade</label>
+                                    <input type="text" class="form-control" id="hotelCidade" placeholder="Ex: Petrolina">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="hotelCheckin">Check-in <span class="obrigatorio-hotel">*</span></label>
+                                    <input type="date" class="form-control" id="hotelCheckin">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="hotelCheckout">Check-out <span class="obrigatorio-hotel">*</span></label>
+                                    <input type="date" class="form-control" id="hotelCheckout">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Aluguel de veículo -->
+                        <div id="camposVeiculoVenda" class="border rounded p-3 mb-3" style="display:none;">
+                            <div class="fw-semibold mb-2"><i class="bi bi-car-front me-1"></i>Aluguel de veículo</div>
+                            <div class="row">
+                                <div class="col-md-8 mb-2">
+                                    <label class="form-label" for="veiculoLocadora">Locadora e carro <span class="obrigatorio-veiculo">*</span></label>
+                                    <input type="text" class="form-control" id="veiculoLocadora" placeholder="Ex: Localiza, Ford Focus">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="veiculoCidade">Cidade</label>
+                                    <input type="text" class="form-control" id="veiculoCidade" placeholder="Ex: Foz do Iguaçu">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="veiculoRetirada">Retirada <span class="obrigatorio-veiculo">*</span></label>
+                                    <input type="date" class="form-control" id="veiculoRetirada">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="veiculoDevolucao">Devolução <span class="obrigatorio-veiculo">*</span></label>
+                                    <input type="date" class="form-control" id="veiculoDevolucao">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Serviço avulso -->
+                        <div id="camposServicoVenda" class="border rounded p-3 mb-3" style="display:none;">
+                            <div class="fw-semibold mb-2"><i class="bi bi-tools me-1"></i>Serviço</div>
+                            <div class="row">
+                                <div class="col-md-8 mb-2">
+                                    <label class="form-label" for="servicoDescricao">O que foi feito *</label>
+                                    <input type="text" class="form-control" id="servicoDescricao" placeholder="Ex: Taxa de alteração de voo">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label" for="servicoData">Data do serviço *</label>
+                                    <input type="date" class="form-control" id="servicoData">
+                                </div>
+                                <div class="col-md-8 mb-2">
+                                    <label class="form-label" for="servicoReferencia">Localizador ou reserva a que se refere</label>
+                                    <input type="text" class="form-control text-uppercase" id="servicoReferencia" placeholder="Opcional. Ex: HGPTGK">
+                                    <small class="text-muted">Só para consulta. Não conta como localizador repetido.</small>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Dados do Voo -->
-                        <h6 class="mb-3 mt-4"><i class="bi bi-airplane-fill me-2"></i>Dados do Voo</h6>
+                        <h6 class="mb-3 mt-4"><i class="bi bi-airplane-fill me-2" id="iconeSecaoReserva"></i><span id="tituloSecaoReserva">Dados do Voo</span></h6>
 
                         <!-- Container para localizadores dinâmicos -->
                         <div id="localizadoresContainer">
@@ -531,7 +610,7 @@
                                     <input type="text" class="form-control" id="numeroCompra" placeholder="Ex: LA9572332CTYA" oninput="validarLocalizadorOuCompra()">
                                     <small class="text-muted">Basta um dos dois: localizador ou número da compra/reserva (ex.: LATAM sem localizador, Hotel Do).</small>
                                 </div>
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-4 mb-3" id="colCompanhiaAerea">
                                     <label for="companhiaAerea" class="form-label">Companhia Aérea *</label>
                                     <select class="form-select" id="companhiaAerea" required>
                                         <option value="">Selecione a companhia</option>
@@ -540,6 +619,7 @@
                             </div>
                         </div>
 
+                        <div id="secaoVoo">
                         <div class="row">
                             <div class="col-md-4 mb-3">
                                 <label for="numeroVoo" class="form-label">Número do Voo</label>
@@ -631,6 +711,8 @@
                             </div>
                         </div>
 
+                        </div><!-- /secaoVoo -->
+
                         <!-- Fornecedor -->
                         <div class="row align-items-end">
                             <div class="col-md-10 mb-3">
@@ -661,6 +743,7 @@
                         </div>
 
                         <!-- Link de Rastreamento -->
+                        <div id="secaoRastreamento">
                         <h6 class="mb-3 mt-4"><i class="bi bi-link-45deg me-2"></i>Link de Rastreamento</h6>
                         <div class="row">
                             <div class="col-md-10 mb-3">
@@ -676,6 +759,7 @@
                             </div>
                         </div>
                         <div id="linksRastreamentoExtras"></div>
+                        </div><!-- /secaoRastreamento -->
 
                         <!-- Valores Financeiros -->
                         <h6 class="mb-3 mt-4"><i class="bi bi-cash-stack me-2"></i>Valores Financeiros</h6>
@@ -756,6 +840,7 @@
                                     <option value="debito">Cartão de Débito</option>
                                     <option value="credito">Cartão de Crédito à Vista</option>
                                     <option value="credito_parcelado">Cartão de Crédito Parcelado</option>
+                                    <option value="misto">Pagamento misto (ex.: PIX + cartão)</option>
                                 </select>
                             </div>
                             <div class="col-md-6 mb-3" id="campoParcelas" style="display: none;">
@@ -773,9 +858,39 @@
                                     <option value="9">9x</option>
                                     <option value="10">10x</option><option value="11">11x</option><option value="12">12x</option>
                                 </select>
-                                <small class="text-muted">
+                                <small class="text-muted" id="avisoLimiteParcelas">
                                     ⚠️ Valores &lt; R$ 1.500: máx 5x | Valores ≥ R$ 1.500: máx 12x
                                 </small>
+                                <div class="row mt-2">
+                                    <div class="col-6">
+                                        <label for="parcelamentoJuros" class="form-label">Juros <span class="obrigatorio-parcelado">*</span></label>
+                                        <select class="form-select" id="parcelamentoJuros">
+                                            <option value="">Selecione</option>
+                                            <option value="sem_juros">Sem juros</option>
+                                            <option value="com_juros">Com juros</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-6">
+                                        <label for="parcelamentoPor" class="form-label">Quem parcelou <span class="obrigatorio-parcelado">*</span></label>
+                                        <select class="form-select" id="parcelamentoPor" onchange="aplicarRegrasParcelas()">
+                                            <option value="">Selecione</option>
+                                            <option value="agencia">Agência (nossa maquininha ou link)</option>
+                                            <option value="operadora">Operadora ou fornecedor (ex.: HotelDO)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pagamento misto: uma linha por parte -->
+                        <div id="camposPagamentoMisto" class="border rounded p-3 mb-3" style="display:none;">
+                            <div class="fw-semibold mb-2">Partes do pagamento</div>
+                            <div id="partesPagamentoMisto"></div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <button type="button" class="btn btn-outline-success btn-sm" onclick="adicionarPartePagamento()">
+                                    <i class="bi bi-plus-lg me-1"></i>Adicionar parte
+                                </button>
+                                <small id="somaPagamentoMisto" class="text-muted"></small>
                             </div>
                         </div>
 
@@ -920,9 +1035,10 @@
 
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
-    <script src="js/atribuicao.js?v=1"></script>
+    <script src="js/atribuicao.js?v=2"></script>
     <script src="js/storage.js?v=21"></script>
-    <script src="js/entradas-claude.js?v=2"></script>
+    <script src="js/venda-tipos.js?v=1"></script>
+    <script src="js/entradas-claude.js?v=3"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
     <script src="js/utils.js?v=12"></script>
@@ -1127,14 +1243,59 @@
             document.getElementById('fornecedorId2').value = '';
         }
 
-        function toggleTipoVenda() {
-            const tipo = document.querySelector('input[name="tipoVenda"]:checked')?.value || 'aereo';
-            const camposPacote = document.getElementById('camposPacoteVenda');
-            camposPacote.style.display = tipo === 'pacote' ? 'block' : 'none';
+        function tipoVendaSelecionado() {
+            return document.querySelector('input[name="tipoVenda"]:checked')?.value || 'aereo';
+        }
 
-            if (tipo === 'pacote') {
+        // Mostra só o que cada tipo de venda precisa. Campos escondidos deixam de ser obrigatórios.
+        function toggleTipoVenda(trocouParaPacote = false) {
+            const tipo = tipoVendaSelecionado();
+            if (tipo === 'pacote' && trocouParaPacote === true) {
                 document.getElementById('pacoteIncluiAereo').checked = true;
             }
+            const itens = obterItensPacoteVenda();
+            const voo = VendaTipos.temVoo({ tipoVenda: tipo, itensPacote: tipo === 'pacote' ? itens : {} });
+            const mostrar = (id, visivel) => { document.getElementById(id).style.display = visivel ? '' : 'none'; };
+
+            mostrar('camposPacoteVenda', tipo === 'pacote');
+            const hotelVisivel = tipo === 'hotel' || (tipo === 'pacote' && itens.hotel);
+            const veiculoVisivel = tipo === 'veiculo' || (tipo === 'pacote' && itens.veiculo);
+            mostrar('camposHotelVenda', hotelVisivel);
+            mostrar('camposVeiculoVenda', veiculoVisivel);
+            mostrar('camposServicoVenda', tipo === 'servico');
+
+            // Hotel e veículo só são obrigatórios quando são a referência da venda (sem voo).
+            const hotelObrigatorio = tipo === 'hotel' || (tipo === 'pacote' && !voo && itens.hotel);
+            const veiculoObrigatorio = tipo === 'veiculo';
+            ['nomeHotelPacote', 'hotelCheckin', 'hotelCheckout'].forEach(id => { document.getElementById(id).required = hotelObrigatorio; });
+            ['veiculoLocadora', 'veiculoRetirada', 'veiculoDevolucao'].forEach(id => { document.getElementById(id).required = veiculoObrigatorio; });
+            ['servicoDescricao', 'servicoData'].forEach(id => { document.getElementById(id).required = tipo === 'servico'; });
+            document.querySelectorAll('.obrigatorio-hotel').forEach(el => { el.style.display = hotelObrigatorio ? '' : 'none'; });
+            document.querySelectorAll('.obrigatorio-veiculo').forEach(el => { el.style.display = veiculoObrigatorio ? '' : 'none'; });
+
+            // Voo: companhia, rota, datas e horários só existem quando há aéreo.
+            mostrar('secaoVoo', voo);
+            mostrar('secaoRastreamento', voo);
+            mostrar('colCompanhiaAerea', voo);
+            ['companhiaAerea', 'origem', 'destino', 'dataEmbarque', 'horaEmbarque'].forEach(id => {
+                const campo = document.getElementById(id);
+                campo.required = voo;
+                if (!voo) campo.setCustomValidity('');
+            });
+            document.getElementById('tituloSecaoReserva').textContent = voo ? 'Dados do Voo' : 'Reserva';
+            document.getElementById('iconeSecaoReserva').className = voo ? 'bi bi-airplane-fill me-2' : 'bi bi-receipt me-2';
+
+            // Passageiros: obrigatórios só com voo; serviço não tem passageiros.
+            mostrar('secaoPassageiros', tipo !== 'servico');
+            document.getElementById('quantidadePassageiros').required = voo;
+            document.getElementById('tituloPassageiros').textContent =
+                voo ? 'Passageiros' : (tipo === 'veiculo' ? 'Condutores' : 'Hóspedes');
+            document.getElementById('rotuloQtdPassageiros').textContent =
+                voo ? 'Quantas pessoas vão viajar? *' : 'Quantas pessoas? (opcional)';
+            document.getElementById('avisoPassageirosOpcional').style.display = voo ? 'none' : 'block';
+
+            // Serviço não exige código; os outros tipos são conferidos ao salvar.
+            if (tipo === 'servico') document.getElementById('localizador_1')?.setCustomValidity('');
         }
 
         function sincronizarHotelPacote() {
@@ -1154,32 +1315,70 @@
             };
         }
 
+        const CAMPOS_RESERVA_SEM_VOO = ['nomeHotelPacote', 'hotelCidade', 'hotelCheckin', 'hotelCheckout',
+            'veiculoLocadora', 'veiculoCidade', 'veiculoRetirada', 'veiculoDevolucao',
+            'servicoDescricao', 'servicoData', 'servicoReferencia'];
+
         function limparTipoVenda() {
             document.getElementById('tipoVendaAereo').checked = true;
-            document.getElementById('tipoVendaPacote').checked = false;
             document.getElementById('pacoteIncluiAereo').checked = true;
             document.getElementById('pacoteIncluiHotel').checked = false;
             document.getElementById('pacoteIncluiSeguro').checked = false;
             document.getElementById('pacoteIncluiVeiculo').checked = false;
             document.getElementById('pacoteIncluiAssentos').checked = false;
             document.getElementById('pacoteIncluiPasseios').checked = false;
-            document.getElementById('nomeHotelPacote').value = '';
+            CAMPOS_RESERVA_SEM_VOO.forEach(id => {
+                const campo = document.getElementById(id);
+                campo.value = '';
+                if (campo.type === 'date') DateFields.setError(campo, '');
+            });
             toggleTipoVenda();
         }
 
         function preencherTipoVenda(venda) {
-            const tipo = venda.tipoVenda || 'aereo';
-            document.getElementById(tipo === 'pacote' ? 'tipoVendaPacote' : 'tipoVendaAereo').checked = true;
+            const tipo = VendaTipos.tipoDaVenda(venda);
+            const radios = { aereo: 'tipoVendaAereo', pacote: 'tipoVendaPacote', hotel: 'tipoVendaHotel', veiculo: 'tipoVendaVeiculo', servico: 'tipoVendaServico' };
+            document.getElementById(radios[tipo]).checked = true;
 
             const itens = venda.itensPacote || {};
             document.getElementById('pacoteIncluiAereo').checked = itens.aereo !== false;
-            document.getElementById('pacoteIncluiHotel').checked = !!itens.hotel;
+            document.getElementById('pacoteIncluiHotel').checked = !!itens.hotel || (tipo === 'pacote' && !!venda.nomeHotel);
             document.getElementById('pacoteIncluiSeguro').checked = !!itens.seguro;
             document.getElementById('pacoteIncluiVeiculo').checked = !!itens.veiculo;
             document.getElementById('pacoteIncluiAssentos').checked = !!itens.assentos;
             document.getElementById('pacoteIncluiPasseios').checked = !!itens.passeios;
             document.getElementById('nomeHotelPacote').value = venda.nomeHotel || '';
+            const hotel = venda.hotel || {};
+            const veiculo = venda.veiculo || {};
+            const servico = venda.servico || {};
+            document.getElementById('hotelCidade').value = hotel.cidade || '';
+            document.getElementById('hotelCheckin').value = hotel.checkin || '';
+            document.getElementById('hotelCheckout').value = hotel.checkout || '';
+            document.getElementById('veiculoLocadora').value = veiculo.locadora || '';
+            document.getElementById('veiculoCidade').value = veiculo.cidade || '';
+            document.getElementById('veiculoRetirada').value = veiculo.retirada || '';
+            document.getElementById('veiculoDevolucao').value = veiculo.devolucao || '';
+            document.getElementById('servicoDescricao').value = servico.descricao || '';
+            document.getElementById('servicoData').value = servico.data || '';
+            document.getElementById('servicoReferencia').value = servico.referencia || '';
             toggleTipoVenda();
+        }
+
+        // Dados de hotel, veículo e serviço como ficam salvos na venda.
+        function obterReservaSemVoo(tipo, itens) {
+            const valor = id => document.getElementById(id).value.trim();
+            const hotelVisivel = tipo === 'hotel' || (tipo === 'pacote' && itens.hotel);
+            const veiculoVisivel = tipo === 'veiculo' || (tipo === 'pacote' && itens.veiculo);
+            const semVazios = obj => {
+                const limpo = Object.fromEntries(Object.entries(obj).filter(([, v]) => v));
+                return Object.keys(limpo).length ? limpo : null;
+            };
+            return {
+                nomeHotel: hotelVisivel ? valor('nomeHotelPacote') : '',
+                hotel: hotelVisivel ? semVazios({ cidade: valor('hotelCidade'), checkin: valor('hotelCheckin'), checkout: valor('hotelCheckout') }) : null,
+                veiculo: veiculoVisivel ? semVazios({ locadora: valor('veiculoLocadora'), cidade: valor('veiculoCidade'), retirada: valor('veiculoRetirada'), devolucao: valor('veiculoDevolucao') }) : null,
+                servico: tipo === 'servico' ? semVazios({ descricao: valor('servicoDescricao'), data: valor('servicoData'), referencia: valor('servicoReferencia').toUpperCase() }) : null
+            };
         }
 
         function formatarItensPacoteVenda(venda) {
@@ -1294,7 +1493,9 @@
             entradaClaudeId = entrada.id;
             document.getElementById('tituloModal').innerHTML = '<i class="bi bi-inbox me-2"></i>Nova Venda (do Claude)';
 
-            preencherTipoVenda({ tipoVenda: f.tipoVenda, itensPacote: { aereo: true, hotel: !!f.nomeHotel }, nomeHotel: f.nomeHotel });
+            preencherTipoVenda({ tipoVenda: f.tipoVenda, itensPacote: f.itensPacote, nomeHotel: f.nomeHotel,
+                hotel: f.hotel, veiculo: f.veiculo, servico: f.servico });
+            document.getElementById('numeroCompra').value = f.numeroCompra || '';
             preencherLocalizadores(f.localizadores);
             document.getElementById('origemVenda').value = f.origemVenda;
 
@@ -1319,6 +1520,10 @@
             if (f.valorVenda !== null) document.getElementById('valorVenda').value = Utils.numeroParaMoeda(f.valorVenda);
             if (f.valorCusto !== null) document.getElementById('valorCusto').value = Utils.numeroParaMoeda(f.valorCusto);
             document.getElementById('formaPagamento').value = f.formaPagamento;
+            document.getElementById('partesPagamentoMisto').innerHTML = '';
+            if (f.formaPagamento === 'misto') (f.pagamentos || []).forEach(parte => adicionarPartePagamento(parte));
+            if (f.parcelamentoJuros) document.getElementById('parcelamentoJuros').value = f.parcelamentoJuros;
+            if (f.parcelamentoPor) document.getElementById('parcelamentoPor').value = f.parcelamentoPor;
             toggleParcelas();
             if (f.formaPagamento === 'credito_parcelado') document.getElementById('parcelas').value = String(f.parcelas);
             if (f.statusPagamento) document.getElementById('statusPagamento').value = f.statusPagamento;
@@ -1826,8 +2031,10 @@
             if (!campo) return true;
             const temCodigo = obterLocalizadores().length > 0 ||
                 document.getElementById('numeroCompra').value.trim() !== '';
-            campo.setCustomValidity(temCodigo ? '' : 'Informe o localizador ou o número da compra/reserva.');
-            return temCodigo;
+            // Serviço avulso (ex.: taxa de alteração) pode não ter código próprio.
+            const exige = typeof tipoVendaSelecionado !== 'function' || tipoVendaSelecionado() !== 'servico';
+            campo.setCustomValidity(temCodigo || !exige ? '' : 'Informe o localizador ou o número da compra/reserva.');
+            return temCodigo || !exige;
         }
 
         function obterLocalizadores() {
@@ -2128,8 +2335,11 @@
         function toggleParcelas() {
             const formaPagamento = document.getElementById('formaPagamento').value;
             const campoParcelas = document.getElementById('campoParcelas');
+            const parcelado = formaPagamento === 'credito_parcelado';
+            // Juros e quem parcelou: obrigatórios em venda nova; vendas antigas podem ficar sem.
+            const exigeDetalhe = parcelado && !vendaEditandoId;
 
-            if (formaPagamento === 'credito_parcelado') {
+            if (parcelado) {
                 campoParcelas.style.display = 'block';
                 document.getElementById('parcelas').required = true;
                 aplicarRegrasParcelas();
@@ -2137,14 +2347,138 @@
                 campoParcelas.style.display = 'none';
                 document.getElementById('parcelas').required = false;
                 document.getElementById('parcelas').value = '1';
+                document.getElementById('parcelamentoJuros').value = '';
+                document.getElementById('parcelamentoPor').value = '';
             }
+            document.getElementById('parcelamentoJuros').required = exigeDetalhe;
+            document.getElementById('parcelamentoPor').required = exigeDetalhe;
+            document.querySelectorAll('.obrigatorio-parcelado').forEach(el => { el.style.display = exigeDetalhe ? '' : 'none'; });
+
+            const misto = formaPagamento === 'misto';
+            document.getElementById('camposPagamentoMisto').style.display = misto ? 'block' : 'none';
+            const container = document.getElementById('partesPagamentoMisto');
+            if (misto && !container.children.length) {
+                adicionarPartePagamento({ forma: 'pix' });
+                adicionarPartePagamento({ forma: 'credito_parcelado' });
+            }
+            if (!misto) container.innerHTML = '';
+            validarPagamentoMistoFormulario();
+        }
+
+        // ===== PAGAMENTO MISTO =====
+        let contadorPartesPagamento = 0;
+
+        function adicionarPartePagamento(parte = {}) {
+            contadorPartesPagamento++;
+            const n = contadorPartesPagamento;
+            const opcoesForma = VendaTipos.FORMAS_PARTE
+                .map(f => `<option value="${f}">${Utils.escapeHTML(VendaTipos.FORMAS[f])}</option>`).join('');
+            const opcoesParcelas = Array.from({ length: 11 }, (_, i) => i + 2)
+                .map(v => `<option value="${v}">${v}x</option>`).join('');
+            const linha = document.createElement('div');
+            linha.className = 'row g-2 align-items-end mb-2 parte-pagamento';
+            linha.dataset.parte = String(n);
+            linha.innerHTML = `
+                <div class="col-md-3">
+                    <label class="form-label small mb-1" for="parteForma_${n}">Forma</label>
+                    <select class="form-select form-select-sm parte-forma" id="parteForma_${n}" onchange="atualizarPartePagamento(${n})">${opcoesForma}</select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1" for="parteValor_${n}">Valor (R$)</label>
+                    <input type="text" inputmode="numeric" class="form-control form-control-sm parte-valor" id="parteValor_${n}" placeholder="0,00"
+                           oninput="Utils.aplicarMascaraMoeda(this); validarPagamentoMistoFormulario();">
+                </div>
+                <div class="col-md-2 parte-parcelado">
+                    <label class="form-label small mb-1" for="parteParcelas_${n}">Vezes</label>
+                    <select class="form-select form-select-sm parte-parcelas" id="parteParcelas_${n}">${opcoesParcelas}</select>
+                </div>
+                <div class="col-md-2 parte-parcelado">
+                    <label class="form-label small mb-1" for="parteJuros_${n}">Juros</label>
+                    <select class="form-select form-select-sm parte-juros" id="parteJuros_${n}">
+                        <option value="sem_juros">Sem juros</option>
+                        <option value="com_juros">Com juros</option>
+                    </select>
+                </div>
+                <div class="col-md-2 parte-parcelado">
+                    <label class="form-label small mb-1" for="partePor_${n}">Quem parcelou</label>
+                    <select class="form-select form-select-sm parte-por" id="partePor_${n}">
+                        <option value="operadora">Operadora</option>
+                        <option value="agencia">Agência</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="removerPartePagamento(${n})" title="Remover esta parte" aria-label="Remover esta parte">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>`;
+            document.getElementById('partesPagamentoMisto').appendChild(linha);
+            if (parte.forma) linha.querySelector('.parte-forma').value = parte.forma;
+            if (parte.valor !== undefined && parte.valor !== null && parte.valor !== '') {
+                linha.querySelector('.parte-valor').value = Utils.numeroParaMoeda(Number(parte.valor));
+            }
+            if (parte.parcelas) linha.querySelector('.parte-parcelas').value = String(parte.parcelas);
+            if (parte.juros) linha.querySelector('.parte-juros').value = parte.juros;
+            if (parte.por) linha.querySelector('.parte-por').value = parte.por;
+            atualizarPartePagamento(n);
+        }
+
+        function removerPartePagamento(n) {
+            document.querySelector(`.parte-pagamento[data-parte="${n}"]`)?.remove();
+            validarPagamentoMistoFormulario();
+        }
+
+        function atualizarPartePagamento(n) {
+            const linha = document.querySelector(`.parte-pagamento[data-parte="${n}"]`);
+            if (!linha) return;
+            const parcelado = linha.querySelector('.parte-forma').value === 'credito_parcelado';
+            linha.querySelectorAll('.parte-parcelado').forEach(el => { el.style.display = parcelado ? '' : 'none'; });
+            if (parcelado && linha.querySelector('.parte-parcelas').value === '') linha.querySelector('.parte-parcelas').value = '2';
+            validarPagamentoMistoFormulario();
+        }
+
+        function obterPartesPagamento() {
+            return [...document.querySelectorAll('#partesPagamentoMisto .parte-pagamento')].map(linha => {
+                const forma = linha.querySelector('.parte-forma').value;
+                const parte = {
+                    forma,
+                    valor: StorageManager.centavosParaNumero(StorageManager.numeroParaCentavos(linha.querySelector('.parte-valor').value))
+                };
+                if (forma === 'credito_parcelado') {
+                    parte.parcelas = parseInt(linha.querySelector('.parte-parcelas').value, 10) || 2;
+                    parte.juros = linha.querySelector('.parte-juros').value;
+                    parte.por = linha.querySelector('.parte-por').value;
+                }
+                return parte;
+            });
+        }
+
+        function validarPagamentoMistoFormulario() {
+            const resumo = document.getElementById('somaPagamentoMisto');
+            const campos = [...document.querySelectorAll('#partesPagamentoMisto .parte-valor')];
+            campos.forEach(c => c.setCustomValidity(''));
+            if (document.getElementById('formaPagamento').value !== 'misto') {
+                if (resumo) resumo.textContent = '';
+                return true;
+            }
+            const partes = obterPartesPagamento();
+            const valorVenda = StorageManager.centavosParaNumero(StorageManager.numeroParaCentavos(document.getElementById('valorVenda').value));
+            const erro = VendaTipos.validarPagamentoMisto(partes, valorVenda);
+            const soma = partes.reduce((total, p) => total + StorageManager.numeroParaCentavos(p.valor), 0);
+            resumo.textContent = `Soma das partes: ${Utils.formatCurrency(StorageManager.centavosParaNumero(soma))} de ${Utils.formatCurrency(valorVenda)}`;
+            resumo.className = erro ? 'text-danger' : 'text-success';
+            const alvo = campos.find(c => !StorageManager.numeroParaCentavos(c.value)) || campos[campos.length - 1] || document.getElementById('formaPagamento');
+            alvo.setCustomValidity(erro);
+            return !erro;
         }
 
         // Aplicar regras de parcelamento baseadas no valor
         function aplicarRegrasParcelas() {
             const valorVenda = Utils.moedaParaNumero(document.getElementById('valorVenda').value);
             const selectParcelas = document.getElementById('parcelas');
-            const maxParcelas = valorVenda < 1500 ? 5 : 12;
+            // A trava de 5x abaixo de R$ 1.500 é da agência; parcelamento da operadora não tem essa trava.
+            const pelaOperadora = document.getElementById('parcelamentoPor').value === 'operadora';
+            const maxParcelas = pelaOperadora || valorVenda >= 1500 ? 12 : 5;
+            document.getElementById('avisoLimiteParcelas').style.display = pelaOperadora ? 'none' : '';
 
             // Habilitar/desabilitar opções baseadas no valor
             for (let i = 0; i < selectParcelas.options.length; i++) {
@@ -2334,15 +2668,34 @@
             const dataManual = document.getElementById('dataVendaManual');
             const hoje = DateFields.today();
             // Vendas registram viagens já vendidas, inclusive depois do embarque.
-            DateFields.validate(ida, {required:true, label:'A data de embarque'});
+            DateFields.validate(ida, {required: ida.required, label:'A data de embarque'});
             DateFields.validate(volta);
             DateFields.order(volta, ida.value, 'A data de volta não pode ser anterior à ida.');
+            const reservaDatas = [
+                ['hotelCheckin', 'hotelCheckout', 'O check-out não pode ser antes do check-in.'],
+                ['veiculoRetirada', 'veiculoDevolucao', 'A devolução não pode ser antes da retirada.']
+            ];
+            const extras = [];
+            for (const [inicioId, fimId, mensagem] of reservaDatas) {
+                const inicio = document.getElementById(inicioId);
+                const fim = document.getElementById(fimId);
+                if (!inicio || !fim) continue;
+                DateFields.validate(inicio);
+                DateFields.validate(fim);
+                DateFields.order(fim, inicio.value, mensagem);
+                extras.push(inicio, fim);
+            }
+            const dataServico = document.getElementById('servicoData');
+            if (dataServico) {
+                DateFields.validate(dataServico);
+                extras.push(dataServico);
+            }
             if (document.getElementById('dataVendaAutomatica').checked) DateFields.setError(dataManual,'');
             else DateFields.validate(dataManual, {required:true, max:hoje, label:'A data da venda'});
             const status = document.getElementById('statusPagamento').value;
             const exigePagamento = ['recebido','parcial'].includes(status) && !document.getElementById('dataPagamentoDesconhecida').checked;
             DateFields.validate(document.getElementById('dataPagamento'), {required:exigePagamento, max:hoje, label:'A data do pagamento'});
-            return [ida,volta,dataManual].every(el => !el.validationMessage);
+            return [ida,volta,dataManual,...extras].every(el => !el.validationMessage);
         }
         document.getElementById('formVenda').addEventListener('input', event => {
             if (event.target.type === 'date') validarDatasVenda();
@@ -2370,6 +2723,7 @@
             if (formaPagamento === 'credito_parcelado') {
                 aplicarRegrasParcelas();
             }
+            validarPagamentoMistoFormulario();
 
             const margem = valorVenda > 0 ? (lucro / valorVenda * 100) : 0;
 
@@ -2476,7 +2830,13 @@
                     : [venda.linkRastreamento || ''];
                 atualizarCamposLinksRastreamento(links);
 
-                // Parcelas
+                // Parcelas e pagamento misto
+                document.getElementById('partesPagamentoMisto').innerHTML = '';
+                if (venda.formaPagamento === 'misto' && Array.isArray(venda.pagamentos)) {
+                    venda.pagamentos.forEach(parte => adicionarPartePagamento(parte));
+                }
+                document.getElementById('parcelamentoJuros').value = venda.parcelamentoJuros || '';
+                document.getElementById('parcelamentoPor').value = venda.parcelamentoPor || '';
                 toggleParcelas();
                 document.getElementById('parcelas').value = venda.parcelas || '1';
                 const recebidoOriginal = venda.valorRecebido;
@@ -2547,6 +2907,7 @@
             validarValoresFinanceiros();
             validarDatasVenda();
             validarLocalizadorOuCompra();
+            validarPagamentoMistoFormulario();
             if (!form.checkValidity()) {
                 const invalido = [...form.elements].find(el => el.willValidate && !el.validity.valid);
                 if (invalido) DateFields.focus(invalido);
@@ -2554,12 +2915,14 @@
                 return;
             }
 
-            const quantidade = parseInt(document.getElementById('quantidadePassageiros').value) || 0;
+            const tipoVendaAtual = tipoVendaSelecionado();
+            const itensPacoteAtual = tipoVendaAtual === 'pacote' ? obterItensPacoteVenda() : {};
+            const vendaTemVoo = VendaTipos.temVoo({ tipoVenda: tipoVendaAtual, itensPacote: itensPacoteAtual });
+            // Serviço avulso não tem passageiros.
+            const quantidade = tipoVendaAtual === 'servico' ? 0 : (parseInt(document.getElementById('quantidadePassageiros').value) || 0);
             const clienteViaja = document.getElementById('clienteViaja').checked;
-
-            // Coletar dados dos passageiros
             const passageiros = [];
-            const numPassageirosACadastrar = clienteViaja ? quantidade - 1 : quantidade;
+            const numPassageirosACadastrar = Math.max(0, clienteViaja ? quantidade - 1 : quantidade);
 
             for (let i = 1; i <= numPassageirosACadastrar; i++) {
                 const nome = document.getElementById(`passageiroNome_${i}`).value;
@@ -2595,15 +2958,14 @@
                 horaVenda = document.getElementById('horaVendaManual').value;
             }
 
-            const linksRastreamento = obterLinksRastreamento();
-            const tipoVenda = document.querySelector('input[name="tipoVenda"]:checked')?.value || 'aereo';
+            const linksRastreamento = vendaTemVoo ? obterLinksRastreamento() : [];
+            const tipoVenda = tipoVendaAtual;
+            const reservaSemVoo = obterReservaSemVoo(tipoVenda, itensPacoteAtual);
             const venda = {
                 tipoVenda: tipoVenda,
                 origemVenda: document.getElementById('origemVenda').value,
-                itensPacote: tipoVenda === 'pacote' ? obterItensPacoteVenda() : {},
-                nomeHotel: tipoVenda === 'pacote'
-                    ? document.getElementById('nomeHotelPacote').value.trim()
-                    : '',
+                itensPacote: itensPacoteAtual,
+                nomeHotel: reservaSemVoo.nomeHotel,
                 localizadores: obterLocalizadores(),
                 numeroCompra: document.getElementById('numeroCompra').value.toUpperCase() || '',
                 clienteId: document.getElementById('clienteId').value,
@@ -2652,10 +3014,32 @@
                 parcelas: parseInt(document.getElementById('parcelas').value) || 1,
                 observacoes: document.getElementById('observacoes').value,
                 linksRastreamento: linksRastreamento,
-                linkRastreamento: linksRastreamento[0] || document.getElementById('linkRastreamento').value,
+                linkRastreamento: vendaTemVoo ? (linksRastreamento[0] || document.getElementById('linkRastreamento').value) : '',
                 dataVenda: dataVenda,
                 horaVenda: horaVenda
             };
+
+            // Sem voo: nada de companhia, rota ou horário (assim não entra no check-in nem nas mensagens de voo).
+            if (!vendaTemVoo) {
+                for (const campo of ['companhiaAerea', 'companhiaAereaVolta', 'localizadorVolta', 'linkRastreamentoVolta',
+                    'numeroVoo', 'origem', 'destino', 'dataEmbarque', 'horaEmbarque', 'dataVolta', 'horaVolta']) venda[campo] = '';
+            }
+
+            // Campos novos entram só quando têm valor; numa edição, um campo que existia e ficou vazio é limpo.
+            const anteriorVenda = vendaEditandoId ? StorageManager.getVendaById(vendaEditandoId) : null;
+            const opcionais = {
+                hotel: reservaSemVoo.hotel,
+                veiculo: reservaSemVoo.veiculo,
+                servico: reservaSemVoo.servico,
+                parcelamentoJuros: venda.formaPagamento === 'credito_parcelado' ? document.getElementById('parcelamentoJuros').value : '',
+                parcelamentoPor: venda.formaPagamento === 'credito_parcelado' ? document.getElementById('parcelamentoPor').value : '',
+                pagamentos: venda.formaPagamento === 'misto' ? obterPartesPagamento() : null
+            };
+            for (const [campo, valor] of Object.entries(opcionais)) {
+                if (valor) venda[campo] = valor;
+                else if (anteriorVenda && Object.hasOwn(anteriorVenda, campo)) venda[campo] = null;
+            }
+            if (venda.formaPagamento === 'misto') venda.parcelas = 1;
 
             if (vendaEditandoId && financeiroHistorico && !dataAutomatica) preservarDataHoraHistorica(venda, financeiroHistorico.registro);
 
@@ -2980,7 +3364,8 @@
                     y = 78;
                 }
 
-                if ((venda.tipoVenda || 'aereo') === 'pacote') {
+                const tipoPdf = VendaTipos.tipoDaVenda(venda);
+                if (tipoPdf === 'pacote') {
                     const itensPacoteTexto = formatarItensPacoteVenda(venda);
 
                     y += 3;
@@ -3029,6 +3414,8 @@
                 y += 3;
 
                 // ========== PASSAGEIROS ==========
+                const passageirosPdf = Array.isArray(venda.passageiros) ? venda.passageiros : [];
+                if (venda.clienteViaja || passageirosPdf.length) {
                 doc.setFillColor(245, 245, 245);
                 doc.rect(10, y, 190, 8, 'F');
                 doc.setFont(undefined, 'bold');
@@ -3040,14 +3427,14 @@
                 doc.setFontSize(10);
 
                 let numPass = 1;
-                if (venda.clienteViaja) {
+                if (venda.clienteViaja && cliente) {
                     doc.text(`${numPass}. ${cliente.nome}`, 12, y);
                     if (cliente.cpf) doc.text(`CPF: ${cliente.cpf}`, 100, y);
                     y += 5;
                     numPass++;
                 }
 
-                venda.passageiros.forEach((p) => {
+                passageirosPdf.forEach((p) => {
                     doc.text(`${numPass}. ${p.nome}`, 12, y);
                     if (p.cpf) doc.text(`CPF: ${p.cpf}`, 100, y);
 
@@ -3069,8 +3456,53 @@
                 });
 
                 y += 3;
+                }
+
+                // ========== HOTEL / VEÍCULO / SERVIÇO ==========
+                const blocosReserva = [];
+                const periodoPdf = (a, b) => [a, b].filter(Boolean).map(d => Utils.formatDate(d)).join(' a ');
+                if (venda.nomeHotel || venda.hotel) {
+                    const h = venda.hotel || {};
+                    blocosReserva.push(['HOTEL', [
+                        venda.nomeHotel ? `Hotel: ${venda.nomeHotel}` : '',
+                        h.cidade ? `Cidade: ${h.cidade}` : '',
+                        h.checkin || h.checkout ? `Check-in e check-out: ${periodoPdf(h.checkin, h.checkout)}` : ''
+                    ]]);
+                }
+                if (venda.veiculo) {
+                    const c = venda.veiculo;
+                    blocosReserva.push(['ALUGUEL DE VEÍCULO', [
+                        c.locadora ? `Locadora: ${c.locadora}` : '',
+                        c.cidade ? `Cidade: ${c.cidade}` : '',
+                        c.retirada || c.devolucao ? `Retirada e devolução: ${periodoPdf(c.retirada, c.devolucao)}` : ''
+                    ]]);
+                }
+                if (venda.servico) {
+                    const sv = venda.servico;
+                    blocosReserva.push(['SERVIÇO', [
+                        sv.descricao ? `Serviço: ${sv.descricao}` : '',
+                        sv.data ? `Data: ${Utils.formatDate(sv.data)}` : '',
+                        sv.referencia ? `Referente a: ${sv.referencia}` : ''
+                    ]]);
+                }
+                for (const [tituloBloco, linhasBloco] of blocosReserva) {
+                    doc.setFillColor(245, 245, 245);
+                    doc.rect(10, y, 190, 8, 'F');
+                    doc.setFont(undefined, 'bold');
+                    doc.setFontSize(11);
+                    doc.text(tituloBloco, 12, y + 5.5);
+                    y += 10;
+                    doc.setFont(undefined, 'normal');
+                    doc.setFontSize(10);
+                    for (const linha of linhasBloco.filter(Boolean)) {
+                        doc.text(linha, 12, y);
+                        y += 5;
+                    }
+                    y += 3;
+                }
 
                 // ========== DADOS DO VOO ==========
+                if (VendaTipos.temVoo(venda)) {
                 doc.setFillColor(245, 245, 245);
                 doc.rect(10, y, 190, 8, 'F');
                 doc.setFont(undefined, 'bold');
@@ -3108,6 +3540,7 @@
                 }
 
                 y += 3;
+                }
 
                 // ========== VALORES E PAGAMENTO ==========
                 doc.setFillColor(245, 245, 245);
@@ -3122,18 +3555,12 @@
                 doc.text(`Valor Total: ${Utils.formatCurrency(venda.valorVenda)}`, 12, y);
                 y += 5;
 
-                const formasPagamento = {
-                    'pix': 'PIX',
-                    'dinheiro': 'Dinheiro',
-                    'debito': 'Débito',
-                    'credito': 'Crédito à Vista',
-                    'credito_parcelado': `Crédito Parcelado em ${venda.parcelas}x`
-                };
-                doc.text(`Forma de Pagamento: ${formasPagamento[venda.formaPagamento] || venda.formaPagamento}`, 12, y);
-                y += 5;
+                const linhasPagamento = doc.splitTextToSize(`Forma de Pagamento: ${VendaTipos.descreverPagamento(venda)}`, 180);
+                doc.text(linhasPagamento, 12, y);
+                y += linhasPagamento.length * 5;
 
-                // Nota sobre juros (se for crédito parcelado)
-                if (venda.formaPagamento === 'credito_parcelado') {
+                // Nota sobre juros: só quando o parcelamento foi com juros (ou é registro antigo sem essa informação).
+                if (venda.formaPagamento === 'credito_parcelado' && venda.parcelamentoJuros !== 'sem_juros') {
                     doc.setFontSize(9);
                     doc.setTextColor(100, 100, 100);
                     doc.text('* Juros aplicados no valor total acima', 12, y);
@@ -3398,9 +3825,15 @@
                 } else {
                     localizadoresDisplay = 'N/A';
                 }
-                const tipoVendaBadge = (venda.tipoVenda || 'aereo') === 'pacote'
-                    ? '<span class="badge bg-info text-dark">Pacote</span>'
+                if ((!Array.isArray(venda.localizadores) || !venda.localizadores.length) && !venda.localizador && venda.numeroCompra) {
+                    localizadoresDisplay = venda.numeroCompra;
+                }
+                const tipoVendaAtual = VendaTipos.tipoDaVenda(venda);
+                const tipoVendaBadge = tipoVendaAtual !== 'aereo'
+                    ? `<span class="badge bg-info text-dark">${Utils.escapeHTML(VendaTipos.TIPOS[tipoVendaAtual])}</span>`
                     : '';
+                // Venda sem voo (hotel, veículo, serviço): mostra o que foi vendido e as datas da reserva.
+                const semVoo = VendaTipos.resumoSemVoo(venda);
                 const origemVendaInformada = Object.hasOwn(Atribuicao.venda, venda.origemVenda)
                     && venda.origemVenda !== 'nao_informado';
                 const origemVendaRotulo = Utils.escapeHTML(Atribuicao.rotulo('venda', origemVendaInformada ? venda.origemVenda : null));
@@ -3418,10 +3851,10 @@
                     <tr class="${venda.excluidaEm ? 'table-secondary opacity-75' : ''}">
                         <td><strong>${Utils.escapeHTML(localizadoresDisplay)}</strong>${tagsVenda}${origemVendaNaoInformada}</td>
                         <td>${Utils.escapeHTML(cliente ? cliente.nome : 'N/A')}<small class="d-block text-muted">Origem inicial: ${Utils.escapeHTML(Atribuicao.rotulo('cliente', cliente?.origemCliente))}</small></td>
-                        <td>${Utils.escapeHTML(nomeOrigem)} → ${Utils.escapeHTML(nomeDestino)}</td>
-                        <td>${Utils.escapeHTML(Utils.formatDate(venda.dataEmbarque))}</td>
-                        <td>${voltaTexto}</td>
-                        <td>${Utils.escapeHTML(venda.quantidadePassageiros)} pax</td>
+                        <td>${semVoo ? Utils.escapeHTML(semVoo.titulo) : `${Utils.escapeHTML(nomeOrigem)} → ${Utils.escapeHTML(nomeDestino)}`}</td>
+                        <td>${semVoo ? Utils.escapeHTML(semVoo.inicio ? Utils.formatDate(semVoo.inicio) : '—') : Utils.escapeHTML(Utils.formatDate(venda.dataEmbarque))}</td>
+                        <td>${semVoo ? Utils.escapeHTML(semVoo.fim ? Utils.formatDate(semVoo.fim) : '—') : voltaTexto}</td>
+                        <td>${Number(venda.quantidadePassageiros) > 0 ? `${Utils.escapeHTML(venda.quantidadePassageiros)} pax` : '—'}</td>
                         <td><span class="badge ${statusVendaInfo[1]}">${statusVendaInfo[0]}</span>${venda.excluidaEm ? '<br><span class="badge bg-dark mt-1">Arquivada</span>' : ''}</td>
                         <td><span class="badge ${statusPagamentoInfo[1]}">${statusPagamentoInfo[0]}</span></td>
                         <td>${Utils.escapeHTML(Utils.formatCurrency(financeiro.receitaProjetada))}${financeiro.receitaProjetada !== financeiro.valorVenda ? `<br><small class="text-muted">Original: ${Utils.escapeHTML(Utils.formatCurrency(financeiro.valorVenda))}</small>` : ''}</td>

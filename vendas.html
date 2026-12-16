@@ -942,7 +942,10 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-primary" onclick="salvarVenda()">
+                    <button type="button" class="btn btn-primary" id="btnEditarVendaLeitura" onclick="sairModoLeituraVenda()" style="display:none;">
+                        <i class="bi bi-pencil-square me-2"></i>Editar
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btnSalvarVenda" onclick="salvarVenda()">
                         <i class="bi bi-save me-2"></i>Salvar
                     </button>
                 </div>
@@ -1036,9 +1039,9 @@
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=2"></script>
-    <script src="js/storage.js?v=21"></script>
+    <script src="js/storage.js?v=22"></script>
     <script src="js/venda-tipos.js?v=1"></script>
-    <script src="js/entradas-claude.js?v=3"></script>
+    <script src="js/entradas-claude.js?v=4"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
     <script src="js/utils.js?v=12"></script>
@@ -1277,6 +1280,7 @@
             mostrar('secaoVoo', voo);
             mostrar('secaoRastreamento', voo);
             mostrar('colCompanhiaAerea', voo);
+            document.querySelectorAll('.col-companhia-localizador').forEach(el => { el.style.display = voo ? '' : 'none'; });
             ['companhiaAerea', 'origem', 'destino', 'dataEmbarque', 'horaEmbarque'].forEach(id => {
                 const campo = document.getElementById(id);
                 campo.required = voo;
@@ -1496,7 +1500,7 @@
             preencherTipoVenda({ tipoVenda: f.tipoVenda, itensPacote: f.itensPacote, nomeHotel: f.nomeHotel,
                 hotel: f.hotel, veiculo: f.veiculo, servico: f.servico });
             document.getElementById('numeroCompra').value = f.numeroCompra || '';
-            preencherLocalizadores(f.localizadores);
+            preencherLocalizadores(f.localizadores, f.companhiasLocalizadores || []);
             document.getElementById('origemVenda').value = f.origemVenda;
 
             if (f.clienteId) {
@@ -1990,10 +1994,41 @@
                         </button>
                     </div>
                 </div>
+                <div class="col-md-4 mb-3 col-companhia-localizador">
+                    <label for="companhiaLocalizador_${contadorLocalizadores}" class="form-label">Companhia do Localizador ${contadorLocalizadores}</label>
+                    <select class="form-select companhia-localizador" id="companhiaLocalizador_${contadorLocalizadores}">
+                        <option value="">Mesma do Localizador 1</option>
+                        ${StorageManager.opcoesCompanhiasHTML()}
+                    </select>
+                    <small class="text-muted">Ex.: ida LATAM e volta GOL</small>
+                </div>
             `;
 
             container.appendChild(novoLocalizador);
+            const selectCompanhia = document.getElementById(`companhiaLocalizador_${contadorLocalizadores}`);
+            if (selectCompanhia && window.SelectBusca) {
+                SelectBusca.aplicar(selectCompanhia, { placeholder: 'Mesma do Localizador 1', vazio: 'Nenhuma companhia encontrada' });
+            }
+            // Sem aéreo (só hotel, veículo, serviço) a companhia fica escondida, igual à do localizador 1.
+            const colPrincipal = document.getElementById('colCompanhiaAerea');
+            novoLocalizador.querySelector('.col-companhia-localizador').style.display =
+                colPrincipal && colPrincipal.style.display === 'none' ? 'none' : '';
             atualizarCamposLinksRastreamento();
+        }
+
+        // Companhia de cada localizador preenchido, na mesma ordem de obterLocalizadores().
+        // Posição 0 = companhia da venda; nas outras, vazio = "mesma do localizador 1".
+        function obterCompanhiasLocalizadores() {
+            const principal = document.getElementById('companhiaAerea').value;
+            const companhias = [];
+            document.querySelectorAll('.localizador-item').forEach(item => {
+                const input = item.querySelector('.localizador-input');
+                if (!input || !input.value.trim()) return;
+                if (item.getAttribute('data-index') === '1') { companhias.push(principal); return; }
+                const select = item.querySelector('.companhia-localizador');
+                companhias.push(select ? select.value : '');
+            });
+            return companhias;
         }
 
         function removerLocalizador(index) {
@@ -2051,7 +2086,7 @@
             return localizadores;
         }
 
-        function preencherLocalizadores(localizadores) {
+        function preencherLocalizadores(localizadores, companhias = []) {
             // Limpar campos existentes primeiro
             limparLocalizadores();
 
@@ -2066,9 +2101,14 @@
             document.getElementById('localizador_1').value = localizadores[0] || '';
 
             // Adicionar campos adicionais se necessário
+            const principal = Array.isArray(companhias) ? (companhias[0] || '') : '';
             for (let i = 1; i < localizadores.length; i++) {
                 adicionarLocalizador();
                 document.getElementById(`localizador_${i + 1}`).value = localizadores[i];
+                const propria = Array.isArray(companhias) ? (companhias[i] || '') : '';
+                const select = document.getElementById(`companhiaLocalizador_${i + 1}`);
+                // Igual à da venda fica como "Mesma do Localizador 1".
+                if (select) select.value = propria && propria !== principal ? propria : '';
             }
             atualizarCamposLinksRastreamento();
         }
@@ -2572,6 +2612,7 @@
         }
 
         function prepararFormularioVendaLimpo() {
+            sairModoLeituraVenda();
             entradaClaudeId = null;
             esconderSugestoesCliente();
             document.getElementById('origemVenda').value = 'nao_informado';
@@ -2772,7 +2813,10 @@
                 const localizadores = Array.isArray(venda.localizadores) && venda.localizadores.length
                     ? venda.localizadores
                     : (venda.localizador ? [venda.localizador] : []);
-                preencherLocalizadores(localizadores);
+                const companhiasLocs = Array.isArray(venda.companhiasLocalizadores)
+                    ? [venda.companhiaAerea || '', ...venda.companhiasLocalizadores.slice(1)]
+                    : [];
+                preencherLocalizadores(localizadores, companhiasLocs);
                 document.getElementById('numeroCompra').value = venda.numeroCompra || '';
                 definirClientePorId(venda.clienteId);
                 document.getElementById('clienteViaja').checked = !!venda.clienteViaja;
@@ -3027,7 +3071,9 @@
 
             // Campos novos entram só quando têm valor; numa edição, um campo que existia e ficou vazio é limpo.
             const anteriorVenda = vendaEditandoId ? StorageManager.getVendaById(vendaEditandoId) : null;
+            const companhiasLocs = vendaTemVoo ? obterCompanhiasLocalizadores() : [];
             const opcionais = {
+                companhiasLocalizadores: companhiasLocs.slice(1).some(c => c && c !== venda.companhiaAerea) ? companhiasLocs : null,
                 hotel: reservaSemVoo.hotel,
                 veiculo: reservaSemVoo.veiculo,
                 servico: reservaSemVoo.servico,
@@ -3269,6 +3315,46 @@
         // Editar venda
         function editarVenda(id) {
             abrirModalVenda(id);
+        }
+
+        // ===== Ver venda (só leitura) ao clicar na linha da lista =====
+        // Trava os campos do formulário; o botão Editar destrava. Nada é gravado só por abrir.
+        function entrarModoLeituraVenda(podeEditar = true) {
+            document.querySelectorAll('#formVenda input, #formVenda select, #formVenda textarea, #formVenda button').forEach(el => {
+                if (el.type === 'hidden' || el.disabled) return;
+                el.disabled = true;
+                el.dataset.travadoLeitura = '1';
+            });
+            document.getElementById('btnSalvarVenda').style.display = 'none';
+            document.getElementById('btnEditarVendaLeitura').style.display = podeEditar ? '' : 'none';
+            document.getElementById('tituloModal').innerHTML = '<i class="bi bi-eye me-2"></i>Ver Venda';
+        }
+
+        function sairModoLeituraVenda() {
+            const travados = document.querySelectorAll('#formVenda [data-travado-leitura]');
+            travados.forEach(el => {
+                el.disabled = false;
+                delete el.dataset.travadoLeitura;
+            });
+            document.getElementById('btnSalvarVenda').style.display = '';
+            document.getElementById('btnEditarVendaLeitura').style.display = 'none';
+            if (travados.length && vendaEditandoId) {
+                document.getElementById('tituloModal').innerHTML = '<i class="bi bi-pencil-square me-2"></i>Editar Venda';
+            }
+        }
+
+        function verVenda(id) {
+            const venda = StorageManager.getVendaById(id);
+            if (!venda) return;
+            abrirModalVenda(id);
+            entrarModoLeituraVenda(!venda.excluidaEm);
+        }
+
+        // Clique na linha abre a venda; ícones e botões da coluna Ações seguem com a função deles.
+        function clicarLinhaVenda(event, id) {
+            if (event.target.closest('td:last-child, button, a, input, select, label, .action-icon')) return;
+            if (String(window.getSelection ? window.getSelection() : '').trim()) return; // estava selecionando texto
+            verVenda(id);
         }
 
         // Gerar PDF da venda
@@ -3514,8 +3600,21 @@
                 doc.setFontSize(10);
                 const nomeCompanhia = companhia ? companhia.nome : venda.companhiaAerea;
                 const codigoIATA = companhia ? companhia.codigo : venda.companhiaAerea;
-                doc.text(`Companhia Aérea: ${nomeCompanhia}`, 12, y);
-                y += 5;
+                const codigosCompanhias = StorageManager.getCodigosCompanhiasVenda(venda);
+                if (codigosCompanhias.length > 1) {
+                    // Uma linha por localizador: "Gol Linhas Aéreas - ABCDEF".
+                    doc.text('Companhias Aéreas:', 12, y);
+                    y += 5;
+                    StorageManager.getCompanhiasDaVenda(venda).forEach(item => {
+                        const cia = StorageManager.getCompanhiaByCodigo(item.companhia);
+                        const nome = cia ? cia.nome : item.companhia;
+                        doc.text(`   ${nome}${item.localizador ? ' - ' + item.localizador : ''}`, 12, y);
+                        y += 5;
+                    });
+                } else {
+                    doc.text(`Companhia Aérea: ${nomeCompanhia}`, 12, y);
+                    y += 5;
+                }
                 if (venda.numeroVoo) {
                     doc.text(`Número do Voo: ${venda.numeroVoo}`, 12, y);
                     y += 5;
@@ -3803,9 +3902,15 @@
                     : ['Não informado', 'bg-secondary'];
                 const statusPagamentoInfo = statusPagamentoLabels[financeiro.statusPagamento];
 
+                // Outras companhias da venda (localizador com companhia própria ou volta diferente).
+                const outrasCompanhias = StorageManager.getCodigosCompanhiasVenda(venda)
+                    .filter(codigo => codigo !== venda.companhiaAerea);
+                const seloCompanhias = outrasCompanhias
+                    .map(codigo => ` <small class="badge bg-warning text-dark" title="Outra companhia nesta venda">${Utils.escapeHTML(codigo)}</small>`)
+                    .join('');
                 const voltaTexto = venda.dataVolta
-                    ? Utils.escapeHTML(Utils.formatDate(venda.dataVolta)) + (venda.companhiaAereaVolta ? ` <small class="badge bg-warning text-dark">${Utils.escapeHTML(venda.companhiaAereaVolta)}</small>` : '')
-                    : 'Só ida';
+                    ? Utils.escapeHTML(Utils.formatDate(venda.dataVolta)) + seloCompanhias
+                    : 'Só ida' + seloCompanhias;
 
                 // Buscar nomes dos aeroportos
                 const origemCodigo = String(venda.origem || '');
@@ -3848,7 +3953,7 @@
                     : `<small class="d-block text-muted sale-origin-unknown">Origem da venda: ${origemVendaRotulo}</small>`;
 
                 html += `
-                    <tr class="${venda.excluidaEm ? 'table-secondary opacity-75' : ''}">
+                    <tr class="linha-venda ${venda.excluidaEm ? 'table-secondary opacity-75' : ''}" style="cursor:pointer" title="Clique para ver a venda" onclick="clicarLinhaVenda(event, ${Utils.literalJSSeguro(venda.id)})">
                         <td><strong>${Utils.escapeHTML(localizadoresDisplay)}</strong>${tagsVenda}${origemVendaNaoInformada}</td>
                         <td>${Utils.escapeHTML(cliente ? cliente.nome : 'N/A')}<small class="d-block text-muted">Origem inicial: ${Utils.escapeHTML(Atribuicao.rotulo('cliente', cliente?.origemCliente))}</small></td>
                         <td>${semVoo ? Utils.escapeHTML(semVoo.titulo) : `${Utils.escapeHTML(nomeOrigem)} → ${Utils.escapeHTML(nomeDestino)}`}</td>

@@ -287,14 +287,17 @@ function preencherDeVenda(vendaId) {
     document.getElementById('f_localizador').value = (loc || '').toUpperCase();
 
     // Companhia: tenta detectar pelo nome salvo na venda
-    const ciaTxt = _normalizarCartao(venda.companhiaAerea || '');
+    // A venda guarda o código (LA, G3, AD); usa o nome cadastrado para reconhecer.
+    const codigoCia = venda.companhiaAerea || '';
+    const ciaCadastro = StorageManager.getCompanhiaByCodigo ? StorageManager.getCompanhiaByCodigo(codigoCia) : null;
+    const ciaTxt = _normalizarCartao(ciaCadastro ? ciaCadastro.nome : codigoCia);
     let ciaKey = 'OUTRA';
-    if (ciaTxt.includes('gol')) ciaKey = 'GOL';
-    else if (ciaTxt.includes('latam') || ciaTxt.includes('tam')) ciaKey = 'LATAM';
-    else if (ciaTxt.includes('azul')) ciaKey = 'AZUL';
+    if (codigoCia === 'G3' || ciaTxt.includes('gol')) ciaKey = 'GOL';
+    else if (codigoCia === 'LA' || ciaTxt.includes('latam') || ciaTxt.includes('tam')) ciaKey = 'LATAM';
+    else if (codigoCia === 'AD' || ciaTxt.includes('azul')) ciaKey = 'AZUL';
     document.getElementById('f_cia').value = ciaKey;
-    if (ciaKey === 'OUTRA' && venda.companhiaAerea) {
-        document.getElementById('f_ciaOutraNome').value = venda.companhiaAerea;
+    if (ciaKey === 'OUTRA' && codigoCia) {
+        document.getElementById('f_ciaOutraNome').value = ciaCadastro ? ciaCadastro.nome : codigoCia;
     }
 
     // Passageiro principal (cliente ou primeiro passageiro)

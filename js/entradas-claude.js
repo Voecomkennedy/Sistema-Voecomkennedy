@@ -44,6 +44,21 @@
         return porNome.length === 1 ? porNome[0].codigo : '';
     }
 
+    // Companhia de cada localizador (mesma ordem de separarLocalizadores).
+    // Aceita "companhias_localizadores": ["LATAM", "GOL"] ou o texto
+    // "LATAM (ida) + GOL (volta)" quando há 2 localizadores. Vazio = mesma da venda.
+    function companhiasPorLocalizador(d, localizadores, companhias) {
+        if (!localizadores || localizadores.length < 2) return [];
+        let nomes = Array.isArray(d.companhias_localizadores) ? d.companhias_localizadores.map(String) : [];
+        if (!nomes.length) {
+            const partesTexto = String(d.companhia || '').split('+').map(t => t.trim()).filter(Boolean);
+            if (partesTexto.length === localizadores.length) nomes = partesTexto;
+        }
+        if (!nomes.length) return [];
+        const codigos = localizadores.map((_, i) => codigoCompanhia(nomes[i] || '', companhias));
+        return codigos.slice(1).some(c => c && c !== codigos[0]) ? codigos : [];
+    }
+
     function jurosNoTexto(t) {
         if (t.includes('sem juros') || t.includes('s/ juros')) return 'sem_juros';
         if (t.includes('com juros')) return 'com_juros';
@@ -248,6 +263,7 @@
                 ? semVazios({ descricao: d.descricao || d.servico, data: d.data_servico || d.data_venda, referencia: d.referencia }) : null,
             numeroCompra: String(d.numero_compra || '').toUpperCase(),
             localizadores: separarLocalizadores(d.localizador),
+            companhiasLocalizadores: companhiasPorLocalizador(d, separarLocalizadores(d.localizador), contexto.companhias),
             origem: String(d.origem || '').toUpperCase(),
             destino: String(d.destino || '').toUpperCase(),
             dataEmbarque: d.data_ida || '',

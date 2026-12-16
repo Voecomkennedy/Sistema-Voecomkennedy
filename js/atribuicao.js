@@ -9,14 +9,20 @@
         if (!Object.hasOwn({cliente, venda}[tipo], valor)) throw new Error('Origem comercial inválida. Selecione uma opção.');
         return valor;
     }
+    const PRODUTOS = ['aereo', 'pacote', 'hotel', 'veiculo', 'servico'];
+    // Venda antiga sem tipo continua sendo passagem (aereo).
+    function produtoDaVenda(v) {
+        if (PRODUTOS.includes(v.tipoVenda)) return v.tipoVenda;
+        return v.isPacote ? 'pacote' : 'aereo';
+    }
     function filtrar(registros, pessoas, filtros) {
         const contatos = new Map(pessoas.map(p => [String(p.id), p]));
         return registros.filter(v =>
-            (!filtros.produto || filtros.produto === 'todos' || (v.tipoVenda === 'pacote' || v.isPacote ? 'pacote' : 'aereo') === filtros.produto) &&
+            (!filtros.produto || filtros.produto === 'todos' || produtoDaVenda(v) === filtros.produto) &&
             (!filtros.cliente || filtros.cliente === 'todos' || normalizar(contatos.get(String(v.clienteId))?.origemCliente) === filtros.cliente) &&
             (!filtros.venda || filtros.venda === 'todos' || normalizar(v.origemVenda) === filtros.venda));
     }
-    const api = {cliente, venda, normalizar, rotulo, validar, filtrar};
+    const api = {cliente, venda, normalizar, rotulo, validar, filtrar, produtoDaVenda};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.Atribuicao = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

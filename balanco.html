@@ -59,6 +59,9 @@
                             <option value="todos">Todas</option>
                             <option value="passagem">Passagem</option>
                             <option value="pacote">Pacote</option>
+                            <option value="hotel">Hotel</option>
+                            <option value="veiculo">Aluguel de veículo</option>
+                            <option value="servico">Serviço</option>
                         </select>
                     </div>
                     <div class="col-xl-2 col-md-4">
@@ -222,7 +225,7 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="js/atribuicao.js?v=1"></script>
+    <script src="js/atribuicao.js?v=2"></script>
     <script src="js/storage.js?v=21"></script>
     <script src="js/utils.js?v=11"></script>
     <script>
@@ -277,7 +280,8 @@
         }
 
         function tipoDaVenda(venda) {
-            return venda.tipoVenda === 'pacote' || venda.isPacote ? 'pacote' : 'passagem';
+            const tipo = Atribuicao.produtoDaVenda(venda);
+            return tipo === 'aereo' ? 'passagem' : tipo;
         }
 
         function filtrarVendas() {
@@ -317,10 +321,17 @@
 
         function atualizarBalanco() {
             const selecionadas = filtrarVendas();
-            const pacotes = selecionadas.filter(v => tipoDaVenda(v) === 'pacote').length;
+            const contar = tipo => selecionadas.filter(v => tipoDaVenda(v) === tipo).length;
             const naoInformadas = selecionadas.filter(v => Atribuicao.normalizar(v.origemVenda) === 'nao_informado').length;
-            const passagens = selecionadas.length - pacotes;
-            document.getElementById('contagemOrigens').textContent = `${selecionadas.length} ${selecionadas.length === 1 ? 'venda' : 'vendas'} na seleção: ${pacotes} ${pacotes === 1 ? 'pacote' : 'pacotes'} e ${passagens} ${passagens === 1 ? 'passagem' : 'passagens'}. Origem da venda não informada: ${naoInformadas}. Valores abaixo seguem a cobertura financeira.`;
+            const partes = [
+                [contar('pacote'), 'pacote', 'pacotes'],
+                [contar('passagem'), 'passagem', 'passagens'],
+                [contar('hotel'), 'hotel', 'hotéis'],
+                [contar('veiculo'), 'aluguel de veículo', 'aluguéis de veículo'],
+                [contar('servico'), 'serviço', 'serviços']
+            ].filter(([n], i) => n > 0 || i < 2).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
+            const listaTipos = partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1] : partes[0];
+            document.getElementById('contagemOrigens').textContent = `${selecionadas.length} ${selecionadas.length === 1 ? 'venda' : 'vendas'} na seleção: ${listaTipos}. Origem da venda não informada: ${naoInformadas}. Valores abaixo seguem a cobertura financeira.`;
             const balanco = StorageManager.calcularBalancoConfiavel(selecionadas);
             const geral = StorageManager.calcularBalancoConfiavel(StorageManager.getVendas());
             vendasClassificadasExibidas = [...balanco.classificadas].sort((a, b) => String(b.dataVenda).localeCompare(String(a.dataVenda)));

@@ -193,6 +193,33 @@ const StorageManager = {
         return this.COMPANHIAS.find(c => c.codigo === codigo);
     },
 
+    // Companhia de cada localizador da venda.
+    // companhiasLocalizadores[i] vale para localizadores[i]; vazio (ou venda antiga
+    // sem o campo) = mesma companhia da venda (companhiaAerea). O localizador 1
+    // sempre usa companhiaAerea. localizadorVolta usa companhiaAereaVolta.
+    getCompanhiasDaVenda(venda) {
+        if (!venda) return [];
+        const principal = venda.companhiaAerea || '';
+        const proprias = Array.isArray(venda.companhiasLocalizadores) ? venda.companhiasLocalizadores : [];
+        const locs = Array.isArray(venda.localizadores) && venda.localizadores.length
+            ? venda.localizadores
+            : (venda.localizador ? [venda.localizador] : []);
+        const itens = locs.map((loc, i) => ({
+            localizador: loc,
+            companhia: (i > 0 && proprias[i]) ? proprias[i] : principal
+        }));
+        if (!itens.length && principal) itens.push({ localizador: venda.numeroCompra || '', companhia: principal });
+        if (venda.companhiaAereaVolta) {
+            itens.push({ localizador: venda.localizadorVolta || '', companhia: venda.companhiaAereaVolta, volta: true });
+        }
+        return itens;
+    },
+
+    // Códigos das companhias da venda, sem repetir, na ordem dos localizadores.
+    getCodigosCompanhiasVenda(venda) {
+        return [...new Set(this.getCompanhiasDaVenda(venda).map(i => i.companhia).filter(Boolean))];
+    },
+
     // ========== VENDAS ==========
     getTodasVendas() {
         return this._read(this.KEYS.VENDAS);

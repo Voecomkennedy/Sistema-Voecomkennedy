@@ -11,10 +11,26 @@
         if (new Set(ids).size !== ids.length) throw Object.assign(new Error('Esta versão tem identidades de cotação ambíguas e exige revisão específica.'), { code: 'RECOVERY_AMBIGUOUS' });
     }
     const resetQuotes = () => {
-        clearPreview(); $('historyQuote').replaceChildren(new Option('Selecione uma cotação', ''));
+        clearPreview(); $('historyQuote').replaceChildren(new Option(kind().vazio, ''));
         $('previewRecovery').disabled = true;
     };
     const message = text => { $('historyStatus').textContent = text; };
+    // Tipo escolhido: cotação, venda ou cliente/pessoa.
+    const KINDS = {
+        cotacao: { key: 'emissao_cotacoes', nome: 'cotação', vazio: 'Selecione uma cotação' },
+        venda: { key: 'emissao_vendas', nome: 'venda', vazio: 'Selecione uma venda' },
+        pessoa: { key: 'emissao_pessoas', nome: 'cliente ou pessoa', vazio: 'Selecione um cliente ou pessoa' }
+    };
+    const kind = () => KINDS[$('historyKind')?.value] || KINDS.cotacao;
+    const textoData = valor => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(valor || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+    function rotulo(item, body) {
+        if (kind().key === 'emissao_cotacoes') return `Cotação #${item.id} · ${item.origem || ''} → ${item.destino || ''}`;
+        if (kind().key === 'emissao_pessoas') return `${item.nome || '(sem nome)'}${item.cpf ? ' · CPF ' + item.cpf : ''}`;
+        const cliente = (body?.emissao_pessoas || []).find(p => String(p.id) === String(item.clienteId));
+        const codigo = [item.localizador, item.numeroCompra].filter(Boolean).join(' / ');
+        const rota = item.origem || item.destino ? `${item.origem || ''} → ${item.destino || ''}` : (item.nomeHotel || item.tipoVenda || '');
+        return [textoData(item.dataVenda), cliente?.nome || '(sem cliente)', rota, codigo, item.excluidaEm ? 'arquivada' : ''].filter(Boolean).join(' · ');
+    }
     const clearPreview = () => { preview = null; $('recoveryPreview').hidden = true; };
     function render() {
         const chosen = $('historyVersion').value;
@@ -49,13 +65,13 @@
                     ...(legacyBackend ? { body: row.conteudo_antes } : {}) });
             }
             offset += rows.length; $('moreHistory').hidden = rows.length < 50;
-            render(); message(legacyBackend ? 'Backend anterior: somente snapshots legados disponíveis. Versões compactas exigem o leitor central atualizado.' : 'Selecione uma versão para comparar uma cotação.');
+            render(); message(legacyBackend ? 'Backend anterior: somente snapshots legados disponíveis. Versões compactas exigem o leitor central atualizado.' : `Selecione uma versão para comparar uma ${kind().nome}.`);
         } catch (cause) {
             try { check(captured); } catch { return; }
             message(cause.message?.includes('Formato de histórico') ? cause.message : 'Não foi possível carregar as versões da nuvem. Tente novamente. As versões deste aparelho continuam disponíveis.');
         } finally { loading = false; $('moreHistory').disabled = false; }
     }
-    $('historyVersion').addEventListener('change', async () => {
+    async function carregarRegistros() {
         const ticket = ++selection, captured = scope(), value = $('historyVersion').value;
         resetQuotes(); $('historyQuote').disabled = true;
         if (value === '') { $('historyQuote').disabled = false; return; }
@@ -74,10 +90,13 @@
                 item.body = data;
             }
             check(captured); if (ticket !== selection) return;
-            checkQuoteIds(item.body);
-            const quotes = item.body?.emissao_cotacoes;
-            if (Array.isArray(quotes)) for (const quote of quotes) {
-                if (quote && quote.id != null) $('historyQuote').add(new Option(`Cotação #${quote.id} · ${quote.origem || ''} → ${quote.destino || ''}`, String(quote.id)));
+            if (kind().key === 'emissao_cotacoes') checkQuoteIds(item.body);
+            const registros = item.body?.[kind().key];
+            if (Array.isArray(registros)) {
+                const lista = registros.filter(r => r && r.id != null);
+                if (kind().key === 'emissao_vendas') lista.sort((a, b) => String(b.dataVenda || '').localeCompare(String(a.dataVenda || '')));
+                if (kind().key === 'emissao_pessoas') lista.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+                for (const registro of lista) $('historyQuote').add(new Option(rotulo(registro, item.body), String(registro.id)));
             }
             message('Versão disponível para comparação. Nenhum registro foi alterado.');
         } catch (cause) {
@@ -86,6 +105,12 @@
         } finally {
             try { check(captured); if (ticket === selection) $('historyQuote').disabled = false; } catch { if (ticket === selection) resetQuotes(); }
         }
+    }
+    $('historyVersion').addEventListener('change', carregarRegistros);
+    $('historyKind')?.addEventListener('change', () => {
+        $('historyQuoteLabel').textContent = `${kind().nome.charAt(0).toUpperCase() + kind().nome.slice(1)} da versão escolhida`;
+        $('applyRecovery').textContent = `Recuperar esta ${kind().nome} como nova revisão`;
+        carregarRegistros();
     });
     $('historyQuote').addEventListener('change', () => { selection++; clearPreview(); $('previewRecovery').disabled = !$('historyQuote').value; });
     $('previewRecovery').addEventListener('click', async () => {
@@ -94,12 +119,19 @@
         try {
             const source = versions[Number($('historyVersion').value)];
             if (source?.scope) check(source.scope);
-            const result = await IntegrityStore.previewQuote(source.body, $('historyQuote').value);
+            const ehCotacao = kind().key === 'emissao_cotacoes';
+            const result = ehCotacao ? await IntegrityStore.previewQuote(source.body, $('historyQuote').value)
+                : await IntegrityStore.previewRecord(source.body, kind().key, $('historyQuote').value);
             check(captured); if (ticket !== selection) return;
-            checkQuoteIds(IntegrityStore.state.body);
-            if (result.before && result.before.id !== result.after.id) throw new Error('As identidades tipadas da cotação diferem. Esta recuperação exige revisão específica.');
-            preview = result;
-            $('recoveryBefore').textContent = preview.before ? JSON.stringify(preview.before, null, 2) : 'Cotação ausente dos dados atuais.';
+            if (ehCotacao) checkQuoteIds(IntegrityStore.state.body);
+            if (result.before && result.before.id !== result.after.id) throw new Error('As identidades do registro diferem. Esta recuperação exige revisão específica.');
+            preview = { ...result, nome: kind().nome, ehCotacao };
+            const ignorar = new Set(['_registroRevisao', 'dataAtualizacao', 'historicoAlteracoes']);
+            const campos = [...new Set([...Object.keys(preview.before || {}), ...Object.keys(preview.after || {})])]
+                .filter(c => !ignorar.has(c) && JSON.stringify(preview.before?.[c]) !== JSON.stringify(preview.after?.[c]));
+            $('recoveryDiff').textContent = !preview.before ? `Esta ${preview.nome} não existe nos dados atuais e será trazida de volta.`
+                : campos.length ? `Campos que voltam ao valor da versão escolhida: ${campos.join(', ')}.` : 'Nenhum campo importante muda.';
+            $('recoveryBefore').textContent = preview.before ? JSON.stringify(preview.before, null, 2) : `${preview.nome.charAt(0).toUpperCase() + preview.nome.slice(1)} ausente dos dados atuais.`;
             $('recoveryAfter').textContent = JSON.stringify(preview.after, null, 2);
             $('recoveryPreview').hidden = false;
             message('Comparação concluída. Nenhum registro foi alterado.');
@@ -109,11 +141,11 @@
     });
     $('applyRecovery').addEventListener('click', async () => {
         const captured = preview;
-        if (!captured || !confirm(`Recuperar somente a cotação #${captured.id} como nova revisão?`)) return;
+        if (!captured || !confirm(`Recuperar somente esta ${captured.nome} como nova revisão? Os outros registros não mudam.`)) return;
         $('applyRecovery').disabled = true;
         try {
-            const saved = await IntegrityStore.restoreQuote(captured);
-            clearPreview(); message(`Cotação #${saved.id} recuperada neste aparelho como nova revisão. Confira a confirmação na nuvem.`);
+            const saved = captured.ehCotacao ? await IntegrityStore.restoreQuote(captured) : await IntegrityStore.restoreRecord(captured);
+            clearPreview(); message(`${captured.nome.charAt(0).toUpperCase() + captured.nome.slice(1)} recuperada neste aparelho como nova revisão (${saved.id}). Confira a confirmação na nuvem.`);
         } catch (cause) { clearPreview(); message(cause.message); }
         finally { $('applyRecovery').disabled = false; }
     });

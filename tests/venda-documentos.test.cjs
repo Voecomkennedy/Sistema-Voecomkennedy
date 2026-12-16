@@ -82,6 +82,7 @@ test('anexar, abrir e excluir usam a pasta privada e o registro do usuário', as
     const consulta = () => { const q = { select: () => q, eq: (k, v) => { chamadas.push(['eq', k, v]); return q; }, order: () => q, range: () => q, single: () => q,
         insert: row => { chamadas.push(['insert', row]); q.novo = { id: 'd1', criado_em: '2026-12-16T10:00:00Z', ...row }; return q; },
         delete: () => { chamadas.push(['delete']); return q; },
+        update: row => { chamadas.push(['update', row]); return q; },
         then: r => r({ data: q.novo || linhas, error: null }) }; return q; };
     const storage = { from: b => { chamadas.push(['bucket', b]); return {
         upload: async (c) => { chamadas.push(['upload', c]); return { error: null }; },
@@ -101,7 +102,14 @@ test('anexar, abrir e excluir usam a pasta privada e o registro do usuário', as
         assert.equal(ins.venda_id, 'v1'); assert.equal(ins.tipo, 'comprovante'); assert.equal(ins.origem, 'manual'); assert.equal(ins.user_id, uid);
         assert.equal(novo.id, 'd1');
         await Docs.excluir(novo);
-        assert.ok(chamadas.some(c => c[0] === 'remove' && c[1][0] === ins.caminho));
+        // Excluir só manda para a lixeira: nada é apagado do armazenamento nem da tabela.
+        assert.ok(chamadas.some(c => c[0] === 'update' && typeof c[1].excluido_em === 'string'));
+        assert.ok(!chamadas.some(c => c[0] === 'remove' || c[0] === 'delete'));
+        await Docs.restaurar(novo);
+        assert.ok(chamadas.some(c => c[0] === 'update' && c[1].excluido_em === null));
+        const comLixeira = [{ ...linhas[0] }, { ...linhas[0], id: 'd9', excluido_em: '2026-12-16T12:00:00Z' }];
+        assert.deepEqual(Docs.documentosDaVenda(comLixeira, venda).map(d => d.id), ['d0']);
+        assert.deepEqual(Docs.lixeiraDaVenda(comLixeira, venda).map(d => d.id), ['d9']);
         await assert.rejects(Docs.enviar({ id: 'v1' }, { name: 'a.zip', type: 'application/zip', size: 5 }, 'outro'), /Formato/);
     } finally { delete global.getSupabaseClient; delete global.Auth; dom.window.close(); }
 });

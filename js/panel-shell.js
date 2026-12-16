@@ -3,9 +3,12 @@
     const host = document.getElementById('panelShell');
     if (!host) return;
     const page = host.dataset.page;
+    // Abas fora do menu desde 16/12/2026 (as páginas continuam existindo, só não aparecem):
+    // Mensagens (simulação), Revisão de legado (sem pendências), Cartão de embarque (gerado pelo Claude)
+    // e Pacotes do legado (vazio; pacote novo vai em Vendas).
     const groups = [
-        ['Operação', [['inicio', 'index.html', 'grid-1x2', 'Visão geral'], ['cotacoes', 'cotacoes.html', 'file-earmark-text', 'Cotações'], ['vendas', 'vendas.html', 'ticket-perforated', 'Vendas'], ['pessoas', 'pessoas.html', 'people', 'Clientes e pessoas'], ['checkin', 'checkin.html', 'airplane', 'Check-ins'], ['mensagens', 'mensagens.html', 'chat-left-text', 'Mensagens']]],
-        ['Gestão', [['balanco', 'balanco.html', 'bar-chart', 'Balanço'], ['revisao', 'revisao-vendas.html', 'shield-check', 'Revisão de legado'], ['cartao', 'cartao-embarque.html', 'qr-code', 'Cartão de embarque'], ['backup', 'backup.html', 'cloud-arrow-down', 'Backup'], ['pacotes', 'pacotes.html', 'archive', 'Pacotes do legado']]]
+        ['Operação', [['inicio', 'index.html', 'grid-1x2', 'Visão geral'], ['cotacoes', 'cotacoes.html', 'file-earmark-text', 'Cotações'], ['vendas', 'vendas.html', 'ticket-perforated', 'Vendas'], ['pessoas', 'pessoas.html', 'people', 'Clientes e pessoas'], ['checkin', 'checkin.html', 'airplane', 'Check-ins']]],
+        ['Gestão', [['balanco', 'balanco.html', 'bar-chart', 'Balanço'], ['backup', 'backup.html', 'cloud-arrow-down', 'Backup']]]
     ];
     const link = ([key, href, icon, label]) => `<a href="${href}" class="panel-nav-link${page === key ? ' is-active' : ''}"${page === key ? ' aria-current="page"' : ''}><i class="bi bi-${icon}" aria-hidden="true"></i><span>${label}</span></a>`;
     const current = groups.flatMap(([, entries]) => entries).find(([key]) => key === page);

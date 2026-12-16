@@ -1571,7 +1571,7 @@
                 </div>`;
             }).join('');
             caixa.innerHTML = `<div>Nenhum cadastro com o nome exato <strong>${Utils.escapeHTML(nomeClaude)}</strong>. Pode ser um destes:</div>${linhas}
-                <div class="text-muted mt-1">Se não for nenhum, use "cadastrar novo cliente".</div>`;
+                <div class="text-muted mt-1">Se não for nenhum, pode salvar: o cliente é cadastrado só com o nome, e CPF e nascimento ficam para depois.</div>`;
             caixa.style.display = 'block';
         }
 
@@ -2937,6 +2937,38 @@
         }
 
         // Salvar venda
+        // Nome digitado na busca sem escolher um cadastro (ex.: venda da caixa do Claude de um cliente
+        // que ainda não tem cadastro). Venda ligada a cotação mantém a regra do vínculo.
+        function nomeClienteParaCriar() {
+            if (cotacaoOrigemId !== null || document.getElementById('clienteId').value) return '';
+            const nome = document.getElementById('buscaCliente').value.replace(/\s+/g, ' ').trim();
+            return nome.length >= 3 && /[A-Za-zÀ-ÿ]/.test(nome) ? nome : '';
+        }
+
+        // Cria o cadastro do cliente só com o nome; CPF, nascimento e telefone ficam para depois, em Pessoas.
+        // Se já existe cadastro parecido, pergunta antes (Cancelar mostra os cadastros para usar).
+        async function criarClienteSoComNome(nome) {
+            if (!nome) return false;
+            const dados = { tipo: 'cliente', nome, cpf: '', dataNascimento: '', telefone: '', email: '', origemCliente: 'nao_informado' };
+            const parecidos = StorageManager.cadastrosParecidos(dados, { tipo: 'cliente' });
+            if (parecidos.length && !confirm(StorageManager.textoAvisoParecidos(parecidos))) {
+                carregarClientes();
+                mostrarSugestoesCliente(parecidos.map(a => ({ id: a.pessoa.id, nome: a.pessoa.nome, cpf: a.pessoa.cpf || '',
+                    telefone: a.pessoa.telefone || '', motivo: a.motivo })), nome);
+                return false;
+            }
+            let cliente;
+            try {
+                cliente = await StorageManager.gravar('addPessoa', [dados]);
+                if (!cliente) throw new Error('Não consegui criar o cadastro do cliente. Tente de novo.');
+            } catch (error) { Utils.showError(error.message); return false; }
+            carregarClientes();
+            if (typeof carregarPassageirosCache === 'function') carregarPassageirosCache();
+            selecionarCliente(cliente.id);
+            esconderSugestoesCliente();
+            return true;
+        }
+
         async function salvarVenda() {
             if (vendaSalvaNoFormularioId) return StorageManager.getVendaById(vendaSalvaNoFormularioId);
             const form = document.getElementById('formVenda');
@@ -2949,7 +2981,10 @@
                     return;
                 }
             }
-            document.getElementById('buscaCliente').setCustomValidity(document.getElementById('clienteId').value ? '' : 'Selecione um cliente cadastrado da lista.');
+            // Sem cadastro selecionado, basta o nome digitado: o cliente é criado só com o nome ao salvar.
+            const nomeClienteSemCadastro = nomeClienteParaCriar();
+            document.getElementById('buscaCliente').setCustomValidity(
+                document.getElementById('clienteId').value || nomeClienteSemCadastro ? '' : 'Digite o nome do cliente ou selecione um cadastro da lista.');
             calcularMargem();
             validarValoresFinanceiros();
             validarDatasVenda();
@@ -2961,6 +2996,8 @@
                 form.reportValidity();
                 return;
             }
+
+            if (!document.getElementById('clienteId').value && !(await criarClienteSoComNome(nomeClienteSemCadastro))) return;
 
             const tipoVendaAtual = tipoVendaSelecionado();
             const itensPacoteAtual = tipoVendaAtual === 'pacote' ? obterItensPacoteVenda() : {};

@@ -89,7 +89,7 @@
 
     <!-- Main Content -->
     <main id="panelMain" class="panel-main container-fluid">
-        <header class="panel-page-heading"><div><h1>Vendas</h1><p>Cadastre e acompanhe as vendas de passagens e pacotes.</p></div><div><button class="btn btn-primary" onclick="abrirModalVenda()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nova venda</button></div></header>
+        <header class="panel-page-heading"><div><h1>Vendas</h1><p>Cadastre e acompanhe as vendas de passagens e pacotes.</p></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-primary" type="button" id="exportarRelatorioVendas" onclick="exportarRelatorioVendas()" title="Baixa um arquivo com as vendas que estão na lista, com itinerário, datas, companhia e valores"><i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Exportar relatório</button><button class="btn btn-primary" onclick="abrirModalVenda()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nova venda</button></div></header>
 
         <!-- Botão Nova Venda -->
 
@@ -1041,6 +1041,7 @@
     <script src="js/atribuicao.js?v=2"></script>
     <script src="js/storage.js?v=22"></script>
     <script src="js/venda-tipos.js?v=1"></script>
+    <script src="js/relatorio-vendas.js?v=1"></script>
     <script src="js/entradas-claude.js?v=4"></script>
     <script src="js/select-busca.js?v=1"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
@@ -1060,6 +1061,7 @@
         let clienteCadastroEditandoId = null;
         let financeiroHistorico = null;
         let aeroportos = AEROPORTOS_IATA; // Usar lista de aeroportos do arquivo JS
+        let vendasFiltradas = []; // vendas que estão na lista agora (usadas pelo Exportar relatório)
         console.log(`${aeroportos.length} aeroportos carregados`);
 
         // Filtrar aeroportos baseado no texto digitado
@@ -3877,7 +3879,29 @@
             // Atualizar mini dashboard se houver filtro ativo
             atualizarMiniDashboard(vendas.filter(venda => !venda.excluidaEm), periodo);
 
+            vendasFiltradas = vendas;
             exibirVendas(vendas);
+        }
+
+        // Relatório: exporta exatamente as vendas que estão na lista (com os filtros e a ordem da tela).
+        function exportarRelatorioVendas() {
+            if (!vendasFiltradas.length) {
+                Utils.showError('Nenhuma venda na lista para exportar. Ajuste os filtros.');
+                return;
+            }
+            const ctx = RelatorioVendas.contextoDaTela(StorageManager, Atribuicao, aeroportos);
+            const csv = RelatorioVendas.paraCsv(RelatorioVendas.montar(vendasFiltradas, ctx));
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const hoje = new Date();
+            const dia = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `vendas-voecomkennedy-${dia}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
         }
 
         // Atualizar mini dashboard com estatísticas do período

@@ -340,6 +340,7 @@
                                          style="display:none; z-index:1000; max-height:240px; overflow-y:auto;"></div>
                                 </div>
                                 <p id="avisoClienteCotacao" class="small text-muted mt-2" aria-live="polite"></p>
+                                <div id="sugestaoCotacao" class="alert alert-info py-2 px-3 small mt-2" style="display:none;" aria-live="polite"></div>
                                 <div id="sugestoesClienteClaude" class="alert alert-warning py-2 px-3 small mt-2" style="display:none;" aria-live="polite"></div>
                                 <small class="text-muted">
                                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
@@ -1039,7 +1040,8 @@
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=2"></script>
-    <script src="js/storage.js?v=22"></script>
+    <script src="js/cotacoes-claude.js?v=1"></script>
+    <script src="js/storage.js?v=23"></script>
     <script src="js/venda-tipos.js?v=1"></script>
     <script src="js/relatorio-vendas.js?v=1"></script>
     <script src="js/entradas-claude.js?v=4"></script>
@@ -1427,6 +1429,8 @@
             verificarCotacaoParaVenda();
             aplicarParametrosDaURLVendas();
             carregarEntradasClaude();
+            // Cotações feitas no Claude: entram aqui também, para a venda achar a cotação dela.
+            window.CotacoesClaude?.importar().catch(error => console.error('Erro ao trazer as cotações do Claude:', error));
         });
 
         function aplicarParametrosDaURLVendas() {
@@ -1547,6 +1551,7 @@
             }
             document.getElementById('observacoes').value = f.observacoes;
             calcularMargem();
+            sugerirCotacaoDaVenda({ pedido: String(entrada.dados?.pedido_cotacao || ''), nome: f.nomeBuscaCliente });
             modalVenda.show();
             Utils.showSuccess('Dados do Claude carregados. Confira cliente, passageiros e pagamento antes de salvar.');
         }
@@ -1575,6 +1580,76 @@
             caixa.innerHTML = `<div>Nenhum cadastro com o nome exato <strong>${Utils.escapeHTML(nomeClaude)}</strong>. Pode ser um destes:</div>${linhas}
                 <div class="text-muted mt-1">Se não for nenhum, pode salvar: o cliente é cadastrado só com o nome, e CPF e nascimento ficam para depois.</div>`;
             caixa.style.display = 'block';
+        }
+
+        // ===== DE QUAL COTAÇÃO VEIO ESTA VENDA =====
+        // Ligar a venda à cotação é o que faz a conversão contar. Só em venda nova;
+        // uma venda já salva nunca é mexida aqui.
+        let contextoSugestaoCotacao = {};
+
+        function sugerirCotacaoDaVenda(contexto = contextoSugestaoCotacao) {
+            contextoSugestaoCotacao = contexto;
+            if (!window.CotacoesClaude || vendaEditandoId || cotacaoOrigemId !== null) return;
+            const achadas = CotacoesClaude.cotacoesParaVenda({
+                pedido: contexto.pedido || '', nome: contexto.nome || document.getElementById('buscaCliente').value,
+                clienteId: document.getElementById('clienteId').value,
+                destino: document.getElementById('destino').value.toUpperCase(),
+                dataEmbarque: document.getElementById('dataEmbarque').value
+            }, StorageManager.getCotacoes(), StorageManager.getPessoas());
+            const certa = achadas.find(a => a.mesmoPedido);
+            if (certa && ligarVendaNaCotacao(certa.cotacao.id)) return;
+            const caixa = document.getElementById('sugestaoCotacao');
+            caixa.innerHTML = achadas.length ? `<div>Esta venda veio de uma cotação em aberto? Ligando as duas, ela conta como convertida.</div>` +
+                achadas.map(({ cotacao: c }) => `<div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                    <span>${Utils.escapeHTML(descreverCotacao(c))}</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="ligarVendaNaCotacao(${Utils.literalJSSeguro(c.id)})">É desta cotação</button>
+                </div>`).join('') : '';
+            caixa.style.display = achadas.length ? 'block' : 'none';
+        }
+
+        function descreverCotacao(c) {
+            return [c.nomeCliente, [c.origem, c.destino].filter(Boolean).join(' → '),
+                c.dataSaidaIda ? 'ida ' + Utils.formatDate(c.dataSaidaIda) : '',
+                (c.opcoes?.length > 1 ? 'a partir de ' : '') + Utils.formatCurrency(c.valorTotalPix || 0)].filter(Boolean).join(' · ');
+        }
+
+        function ligarVendaNaCotacao(id) {
+            const cotacao = StorageManager.getCotacaoById(id);
+            if (!cotacao || (cotacao.status || 'aberta') !== 'aberta' || vendaEditandoId) return false;
+            const contato = cotacao.clienteId ? StorageManager.getPessoaById(cotacao.clienteId) : null;
+            const selecionado = document.getElementById('clienteId').value;
+            if (contato && selecionado && String(selecionado) !== String(contato.id)) {
+                Utils.showError(`Esta cotação é de ${contato.nome}. Selecione esse cliente na venda antes de ligar.`);
+                return false;
+            }
+            cotacaoOrigemId = cotacao.id;
+            StorageManager.abrirEditor('COTACOES', cotacao.id);
+            if (contato && !selecionado) definirClientePorId(contato.id);
+            esconderSugestoesClienteSeEscolhido();
+            atualizarVinculoCliente();
+            const campoOrigem = document.getElementById('origemVenda');
+            if (campoOrigem.value === 'nao_informado') campoOrigem.value = Atribuicao.normalizar(cotacao.origemCotacao);
+            const caixa = document.getElementById('sugestaoCotacao');
+            caixa.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2"><span>Ligada à cotação: <strong>${Utils.escapeHTML(descreverCotacao(cotacao))}</strong>. Ao salvar, ela vira convertida.</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="desligarVendaDaCotacao()">Não é esta</button></div>`;
+            caixa.style.display = 'block';
+            return true;
+        }
+
+        function desligarVendaDaCotacao() {
+            cotacaoOrigemId = null;
+            atualizarVinculoCliente();
+            esconderSugestaoCotacao();
+        }
+
+        function esconderSugestaoCotacao() {
+            contextoSugestaoCotacao = {};
+            const caixa = document.getElementById('sugestaoCotacao');
+            if (caixa) { caixa.style.display = 'none'; caixa.innerHTML = ''; }
+        }
+
+        function esconderSugestoesClienteSeEscolhido() {
+            if (document.getElementById('clienteId').value) esconderSugestoesCliente();
         }
 
         function esconderSugestoesCliente() {
@@ -1667,6 +1742,7 @@
             cotacaoOrigemId = atual.id;
             document.getElementById('tituloModal').innerHTML = '<i class="bi bi-arrow-right-circle me-2"></i>Nova Venda (de Cotação)';
             if (cotacao.clienteId) definirClientePorId(cotacao.clienteId);
+            document.getElementById('origemVenda').value = Atribuicao.normalizar(cotacao.origemCotacao);
             atualizarVinculoCliente();
             StorageManager.abrirEditor('COTACOES', cotacao.id);
 
@@ -1796,6 +1872,7 @@
             document.getElementById('clienteId').value = cliente.id;
             document.getElementById('buscaCliente').value = cliente.nome + (cliente.cpf ? ` - ${Utils.formatCPF(cliente.cpf)}` : '');
             document.getElementById('listaClientesResultado').style.display = 'none';
+            sugerirCotacaoDaVenda();
         }
 
         function abrirCadastroClienteRapido(opcoes = {}) {
@@ -2604,6 +2681,7 @@
             if (cotacaoCarregamentoTimer !== null) clearTimeout(cotacaoCarregamentoTimer);
             cotacaoCarregamentoTimer = null;
             cotacaoOrigemId = null;
+            esconderSugestaoCotacao();
             atualizarVinculoCliente();
             localStorage.removeItem('cotacao_para_venda');
             const url = new URL(window.location.href);
@@ -2942,7 +3020,10 @@
         // Nome digitado na busca sem escolher um cadastro (ex.: venda da caixa do Claude de um cliente
         // que ainda não tem cadastro). Venda ligada a cotação mantém a regra do vínculo.
         function nomeClienteParaCriar() {
-            if (cotacaoOrigemId !== null || document.getElementById('clienteId').value) return '';
+            if (document.getElementById('clienteId').value) return '';
+            // Cotação do Claude ainda sem cadastro: o cliente nasce junto com a venda, como na caixa de entrada.
+            const cotacao = cotacaoOrigemId === null ? null : StorageManager.getCotacaoById(cotacaoOrigemId);
+            if (cotacaoOrigemId !== null && !(cotacao?.origemRegistro === 'claude' && !cotacao.clienteId)) return '';
             const nome = document.getElementById('buscaCliente').value.replace(/\s+/g, ' ').trim();
             return nome.length >= 3 && /[A-Za-zÀ-ÿ]/.test(nome) ? nome : '';
         }

@@ -784,6 +784,7 @@ const StorageManager = {
     },
 
     addCotacao(cotacao) {
+        if (Object.hasOwn(cotacao, 'origemCotacao')) this.validarOrigemComercial('venda', cotacao.origemCotacao);
         const cotacoes = this.getCotacoes();
         cotacao.id = this.generateId();
         cotacao.dataCadastro = new Date().toISOString();
@@ -794,6 +795,7 @@ const StorageManager = {
     },
 
     updateCotacao(id, cotacaoAtualizada) {
+        if (Object.hasOwn(cotacaoAtualizada, 'origemCotacao')) this.validarOrigemComercial('venda', cotacaoAtualizada.origemCotacao);
         const cotacoes = this.getCotacoes();
         const index = cotacoes.findIndex(c => c.id === id);
         if (index !== -1) {
@@ -802,6 +804,14 @@ const StorageManager = {
             return cotacoes[index];
         }
         return null;
+    },
+
+    // Traz as cotações feitas no Claude (regras em js/cotacoes-claude.js).
+    // Lê a lista dentro da gravação, então repetir ou abrir duas abas não duplica.
+    importarCotacoesClaude(entradas) {
+        const { cotacoes, resultado } = window.CotacoesClaude.aplicar(this.getCotacoes(), entradas, this.getClientes());
+        if (resultado.novas || resultado.atualizadas) this.saveCotacoes(cotacoes);
+        return resultado;
     },
 
     deleteCotacao(id) {

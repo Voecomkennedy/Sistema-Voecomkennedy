@@ -56,7 +56,9 @@
 
     <!-- Custom JS -->
     <script src="js/venda-tipos.js?v=1"></script>
-    <script src="js/storage.js?v=22"></script>
+    <script src="js/atribuicao.js?v=2"></script>
+    <script src="js/cotacoes-claude.js?v=1"></script>
+    <script src="js/storage.js?v=23"></script>
     <script src="js/utils.js?v=11"></script>
 
     <script>
@@ -269,6 +271,9 @@
 
         document.addEventListener('app:ready', () => {
             atualizarDashboard();
+            // Cotações feitas no Claude entram ao abrir o painel.
+            window.CotacoesClaude?.importar().then(r => { if (r.novas || r.atualizadas) atualizarDashboard(); })
+                .catch(error => console.error('Erro ao trazer as cotações do Claude:', error));
 
             // Atualizações periódicas só começam depois da autenticação.
             setInterval(() => {

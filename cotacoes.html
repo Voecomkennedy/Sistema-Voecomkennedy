@@ -64,6 +64,17 @@
                                 <button id="salvarPropostaCompleta" class="btn btn-primary" type="button" onclick="salvarPropostaCompleta()">Salvar cotação</button>
                             </div>
                         </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label" for="origemProposta">De onde veio esta cotação</label>
+                            <select id="origemProposta" class="form-select">
+                                <option value="nao_informado">Não informado</option>
+                                <option value="alerta_grupo">Alerta do grupo</option>
+                                <option value="atendimento_direto">Atendimento direto</option>
+                                <option value="indicacao">Indicação</option>
+                                <option value="instagram">Instagram</option>
+                                <option value="outro">Outro</option>
+                            </select>
+                        </div>
                         <form id="cadastroContatoProposta" class="border rounded bg-light p-3 mb-3" hidden>
                             <h6>Contato para a cotação</h6>
                             <p class="text-muted small">Informe os dados básicos. Dados de documentos e emissão podem ser completados em Pessoas quando necessários.</p>
@@ -108,12 +119,28 @@
             <div><strong id="convertidasMes">0</strong> convertidas neste mês</div>
             <div><strong id="taxaConversaoMes">0%</strong> de conversão</div>
         </div></div></div></div>
+
+        <!-- Conversão por origem -->
+        <div class="row mb-4"><div class="col-12"><div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>Conversão por origem</span>
+                <select class="form-select form-select-sm" style="width:140px" id="periodoOrigem" aria-label="Período da conversão por origem" onchange="exibirConversaoPorOrigem()">
+                    <option value="mes">Este mês</option>
+                    <option value="ano">Este ano</option>
+                    <option value="tudo">Todas</option>
+                </select>
+            </div>
+            <div class="table-responsive"><table class="table mb-0">
+                <thead><tr><th>Origem</th><th>Cotações</th><th>Convertidas</th><th>Em aberto</th><th>Perdidas</th><th>Conversão</th></tr></thead>
+                <tbody id="tabelaOrigens"></tbody>
+            </table></div>
+        </div></div></div>
         <div class="row mb-4">
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
                         <div class="row align-items-end">
-                            <div class="col-md-3 mb-2">
+                            <div class="col-md-2 mb-2">
                                 <label class="form-label" for="buscaCotacao">Buscar</label>
                                 <input type="text" class="form-control" id="buscaCotacao" placeholder="Cliente, origem, destino...">
                             </div>
@@ -127,18 +154,30 @@
                                 </select>
                             </div>
                             <div class="col-md-2 mb-2">
+                                <label class="form-label" for="filtroOrigem">Origem</label>
+                                <select class="form-select" id="filtroOrigem" onchange="aplicarFiltros()">
+                                    <option value="todas">Todas</option>
+                                    <option value="nao_informado">Não informado</option>
+                                    <option value="alerta_grupo">Alerta do grupo</option>
+                                    <option value="atendimento_direto">Atendimento direto</option>
+                                    <option value="indicacao">Indicação</option>
+                                    <option value="instagram">Instagram</option>
+                                    <option value="outro">Outro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 mb-2">
                                 <div class="form-check pb-2">
                                     <input class="form-check-input" type="checkbox" id="somenteCotacoesAntigas" onchange="aplicarFiltros()">
                                     <label class="form-check-label" for="somenteCotacoesAntigas">Abertas há 30+ dias</label>
                                 </div>
                             </div>
-                            <div class="col-md-3 mb-2">
+                            <div class="col-md-2 mb-2">
                                 <label class="form-label" for="ordenacaoCotacao">Ordenar por</label>
                                 <select class="form-select" id="ordenacaoCotacao" onchange="aplicarFiltros()">
-                                    <option value="data_desc">Data (mais recente)</option>
-                                    <option value="data_asc">Data (mais antiga)</option>
-                                    <option value="valor_desc">Valor (maior)</option>
-                                    <option value="valor_asc">Valor (menor)</option>
+                                    <option value="data_desc">Mais recente</option>
+                                    <option value="data_asc">Mais antiga</option>
+                                    <option value="valor_desc">Maior valor</option>
+                                    <option value="valor_asc">Menor valor</option>
                                 </select>
                             </div>
                             <div class="col-md-2 mb-2">
@@ -189,6 +228,34 @@
             </div>
         </div>
     </main>
+
+    <!-- Detalhes da cotação: opções vindas do Claude e origem -->
+    <div class="modal fade" id="modalDetalhesCotacao" tabindex="-1" aria-labelledby="tituloDetalhesCotacao">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="tituloDetalhesCotacao">Cotação</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="opcoesCotacao" class="mb-3"></div>
+                    <label class="form-label" for="origemCotacaoDetalhe">De onde veio esta cotação</label>
+                    <select class="form-select" id="origemCotacaoDetalhe">
+                                    <option value="nao_informado">Não informado</option>
+                                    <option value="alerta_grupo">Alerta do grupo</option>
+                                    <option value="atendimento_direto">Atendimento direto</option>
+                                    <option value="indicacao">Indicação</option>
+                                    <option value="instagram">Instagram</option>
+                                    <option value="outro">Outro</option>
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="button" class="btn btn-primary" onclick="salvarOrigemCotacao()">Salvar origem</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal de Cadastro/Edição de Cotação -->
     <div class="modal fade" id="modalCotacao" tabindex="-1">
@@ -519,7 +586,8 @@
     <!-- Custom JS -->
     <script src="js/aeroportos-data.js?v=11"></script>
     <script src="js/atribuicao.js?v=2"></script>
-    <script src="js/storage.js?v=22"></script>
+    <script src="js/cotacoes-claude.js?v=1"></script>
+    <script src="js/storage.js?v=23"></script>
     <script src="cotador/js/date-fields.js?v=1"></script>
     <script src="cotador/js/airport-timezones.js?v=20260924-1"></script>
     <script src="cotador/js/flight-time.js?v=20260924-1"></script>
@@ -530,14 +598,18 @@
 
     <script>
         let modalCotacao;
+        let modalDetalhesCotacao;
+        let cotacaoDetalheId = null;
         let cotacaoEditandoId = null;
         let aeroportos = AEROPORTOS_IATA;
 
         // Inicializar
         document.addEventListener('app:ready', () => {
             modalCotacao = new bootstrap.Modal(document.getElementById('modalCotacao'));
+            modalDetalhesCotacao = new bootstrap.Modal(document.getElementById('modalDetalhesCotacao'));
             aplicarParametrosDaURLCotacoes();
             carregarCotacoes();
+            importarCotacoesDoClaude();
 
             // Adicionar evento de busca
             document.getElementById('buscaCotacao').addEventListener('input', aplicarFiltros);
@@ -1062,6 +1134,67 @@
             carregarCotacoes();
         }
 
+        // Traz as cotações feitas no Claude que ainda não estão na lista.
+        async function importarCotacoesDoClaude() {
+            if (!window.CotacoesClaude) return;
+            try {
+                const r = await CotacoesClaude.importar();
+                if (r.novas || r.atualizadas) carregarCotacoes();
+                if (r.novas) Utils.showSuccess(r.novas === 1 ? '1 cotação nova veio do Claude.' : `${r.novas} cotações novas vieram do Claude.`);
+                if (r.problemas.length) Utils.showError(`${r.problemas.length} cotação(ões) do Claude não puderam entrar e continuam guardadas. Avise o Claude para corrigir.`);
+            } catch (error) {
+                console.error('Erro ao trazer as cotações do Claude:', error);
+                Utils.showError('Não consegui trazer as cotações do Claude agora. Elas continuam guardadas e entram na próxima vez que você abrir esta página.');
+            }
+        }
+
+        // Detalhes: opções enviadas ao cliente e origem da cotação
+        function abrirDetalhesCotacao(id) {
+            const cotacao = StorageManager.getCotacaoById(id);
+            if (!cotacao) return;
+            cotacaoDetalheId = id;
+            StorageManager.abrirEditor('COTACOES', id);
+            document.getElementById('tituloDetalhesCotacao').textContent = `Cotação de ${cotacao.nomeCliente || 'cliente sem nome'}`;
+            document.getElementById('origemCotacaoDetalhe').value = Atribuicao.normalizar(cotacao.origemCotacao);
+            const link = (endereco, rotulo) => {
+                const url = CotacoesClaude.linkSeguro(endereco);
+                return url ? `<a href="${Utils.escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${rotulo}</a>` : '';
+            };
+            const dia = d => d ? Utils.formatDate(d) : '';
+            document.getElementById('opcoesCotacao').innerHTML = (cotacao.opcoes || []).map((o, i) => {
+                const titulo = [[o.origem, o.destino].filter(Boolean).join(' → '), o.hotel].filter(Boolean).join(' · ') || o.descricao;
+                const detalhes = [o.companhia, o.tarifa, o.fonte, dia(o.dataIda) && `ida ${dia(o.dataIda)}`, dia(o.dataVolta) && `volta ${dia(o.dataVolta)}`].filter(Boolean).join(' · ');
+                const links = [link(o.pdf, 'Abrir PDF'), link(o.link, 'Ver voo')].filter(Boolean).join(' · ');
+                return `<div class="border rounded p-2 mb-2"><strong>Opção ${i + 1}: ${Utils.escapeHTML(titulo)}</strong>
+                    <div class="small text-muted">${Utils.escapeHTML(detalhes)}</div>
+                    <div>${Utils.escapeHTML(Utils.formatCurrency(o.valorPix))} no PIX${o.cartao ? ` · ${Utils.escapeHTML(o.cartao)}` : ''}</div>
+                    ${o.descricao && o.descricao !== titulo ? `<div class="small">${Utils.escapeHTML(o.descricao)}</div>` : ''}${links ? `<div class="small">${links}</div>` : ''}</div>`;
+            }).join('') + (cotacao.origemRegistro === 'claude' && cotacao.observacao ? `<p class="small mb-0">Obs.: ${Utils.escapeHTML(cotacao.observacao)}</p>` : '');
+            modalDetalhesCotacao.show();
+        }
+
+        async function salvarOrigemCotacao() {
+            if (cotacaoDetalheId === null) return;
+            try {
+                const origemCotacao = Atribuicao.validar('venda', document.getElementById('origemCotacaoDetalhe').value);
+                const salva = await StorageManager.gravar('updateCotacao', [cotacaoDetalheId, { origemCotacao }]);
+                if (!salva) throw new Error('Cotação não encontrada. Atualize a lista.');
+            } catch (error) {
+                Utils.showError(error.message || 'Não foi possível salvar a origem.');
+                return;
+            }
+            cotacaoDetalheId = null;
+            modalDetalhesCotacao.hide();
+            Utils.showSuccess('Origem salva.');
+            carregarCotacoes();
+        }
+
+        function exibirConversaoPorOrigem() {
+            const linhas = ProposalMetrics.porOrigem(StorageManager.getCotacoes(), document.getElementById('periodoOrigem').value);
+            document.getElementById('tabelaOrigens').innerHTML = linhas.map(l => `<tr><td>${Utils.escapeHTML(l.rotulo)}</td><td>${l.total}</td><td>${l.convertidas}</td><td>${l.abertas}</td><td>${l.perdidas}</td><td><strong>${l.percentual}%</strong></td></tr>`).join('')
+                || '<tr><td colspan="6" class="text-muted">Nenhuma cotação neste período.</td></tr>';
+        }
+
         // Carregar cotações
         function carregarCotacoes() {
             aplicarFiltros();
@@ -1081,6 +1214,11 @@
             const status = document.getElementById('filtroStatus').value;
             if (status !== 'todas') {
                 cotacoes = cotacoes.filter(c => (c.status || 'aberta') === status);
+            }
+
+            const origem = document.getElementById('filtroOrigem').value;
+            if (origem !== 'todas') {
+                cotacoes = cotacoes.filter(c => Atribuicao.normalizar(c.origemCotacao) === origem);
             }
 
             if (document.getElementById('somenteCotacoesAntigas').checked) {
@@ -1137,19 +1275,25 @@
                     'perdida': '<span class="badge bg-danger">Perdida</span>'
                 };
 
+                const doClaude = cotacao.origemRegistro === 'claude';
+                const origemRotulo = Atribuicao.normalizar(cotacao.origemCotacao) === 'nao_informado' ? '' : Atribuicao.rotulo('venda', cotacao.origemCotacao);
+                const marcas = [origemRotulo && `<span class="badge text-bg-light border">${Utils.escapeHTML(origemRotulo)}</span>`,
+                    cotacao.opcoes?.length > 1 ? `<small class="text-muted">${cotacao.opcoes.length} opções</small>` : ''].filter(Boolean).join(' ');
+
                 html += `
                     <tr>
                         <td>${Utils.escapeHTML(Utils.formatDate(String(cotacao.dataCriacao || '').split('T')[0]))}</td>
-                        <td>${Utils.escapeHTML(cotacao.nomeCliente)}</td>
+                        <td>${Utils.escapeHTML(cotacao.nomeCliente)}${marcas ? `<div>${marcas}</div>` : ''}</td>
                         <td>${Utils.escapeHTML(cotacao.origem)} → ${Utils.escapeHTML(cotacao.destino)}</td>
                         <td>${Utils.escapeHTML(cotacao.companhiaAerea)}</td>
                         <td>${Utils.escapeHTML(cotacao.totalPassageiros)} pax</td>
-                        <td>${Utils.escapeHTML(Utils.formatCurrency(cotacao.valorTotalPix))}</td>
+                        <td>${cotacao.opcoes?.length > 1 ? '<small class="text-muted d-block">a partir de</small>' : ''}${Utils.escapeHTML(Utils.formatCurrency(cotacao.valorTotalPix))}</td>
                         <td>${statusBadge[cotacao.status] || statusBadge['aberta']}</td>
                         <td>
-                            <button type="button" class="quote-action" onclick="editarPropostaCompleta(${Utils.literalJSSeguro(cotacao.id)})" title="Editar cotação" aria-label="Editar cotação"><i class="bi bi-pencil-square action-icon" aria-hidden="true"></i></button>
+                            <button type="button" class="quote-action" onclick="abrirDetalhesCotacao(${Utils.literalJSSeguro(cotacao.id)})" title="${doClaude ? 'Ver opções e origem' : 'Origem da cotação'}" aria-label="${doClaude ? 'Ver opções e origem' : 'Origem da cotação'}"><i class="bi ${doClaude ? 'bi-card-list' : 'bi-tag'} action-icon" aria-hidden="true"></i></button>
+                            ${doClaude ? '' : `<button type="button" class="quote-action" onclick="editarPropostaCompleta(${Utils.literalJSSeguro(cotacao.id)})" title="Editar cotação" aria-label="Editar cotação"><i class="bi bi-pencil-square action-icon" aria-hidden="true"></i></button>
                             <button type="button" class="quote-action" onclick="gerarPDFCotacao(${Utils.literalJSSeguro(cotacao.id)})" title="Gerar PDF" aria-label="Gerar PDF"><i class="bi bi-file-pdf action-icon" style="color: #dc3545;" aria-hidden="true"></i></button>
-                            <button type="button" class="quote-action" onclick="copiarParaWhatsApp(${Utils.literalJSSeguro(cotacao.id)})" title="Copiar para WhatsApp" aria-label="Copiar para WhatsApp"><i class="bi bi-whatsapp action-icon" style="color: #25D366;" aria-hidden="true"></i></button>
+                            <button type="button" class="quote-action" onclick="copiarParaWhatsApp(${Utils.literalJSSeguro(cotacao.id)})" title="Copiar para WhatsApp" aria-label="Copiar para WhatsApp"><i class="bi bi-whatsapp action-icon" style="color: #25D366;" aria-hidden="true"></i></button>`}
                             ${cotacao.status === 'aberta' ? `<button type="button" class="quote-action" onclick="converterParaVenda(${Utils.literalJSSeguro(cotacao.id)})" title="Converter para Venda" aria-label="Converter para Venda"><i class="bi bi-arrow-right-circle action-icon" style="color: #28a745;" aria-hidden="true"></i></button>` : ''}
                             ${cotacao.status === 'aberta' ? `<button type="button" class="quote-action" onclick="marcarComoPerdida(${Utils.literalJSSeguro(cotacao.id)})" title="Marcar como Perdida" aria-label="Marcar como Perdida"><i class="bi bi-x-circle action-icon" style="color: #dc3545;" aria-hidden="true"></i></button>` : ''}
                             <button type="button" class="quote-action" onclick="excluirCotacao(${Utils.literalJSSeguro(cotacao.id)})" title="Excluir" aria-label="Excluir"><i class="bi bi-trash action-icon delete" aria-hidden="true"></i></button>
@@ -1173,6 +1317,7 @@
             document.getElementById('cotacoesMes').textContent = mes.total;
             document.getElementById('convertidasMes').textContent = mes.converted;
             document.getElementById('taxaConversaoMes').textContent = `${mes.percent}%`;
+            exibirConversaoPorOrigem();
         }
 
         // Marcar como perdida
@@ -1191,6 +1336,16 @@
         // Excluir cotação
         async function excluirCotacao(id) {
             if (!confirm('Tem certeza que deseja excluir esta cotação?')) return;
+
+            // Sem isso, uma cotação do Claude ainda na caixa de entrada voltaria na próxima abertura.
+            const cotacao = StorageManager.getCotacaoById(id);
+            if (cotacao?.entradasClaude?.length) {
+                try { await CotacoesClaude.descartar(cotacao); }
+                catch (error) {
+                    Utils.showError('Não consegui excluir agora porque a nuvem não respondeu. Tente de novo.');
+                    return;
+                }
+            }
 
             if (await StorageManager.gravar('deleteCotacao', [id])) {
                 Utils.showSuccess('Cotação excluída com sucesso!');
@@ -1752,6 +1907,7 @@
         function limparFiltros() {
             document.getElementById('buscaCotacao').value = '';
             document.getElementById('filtroStatus').value = 'todas';
+            document.getElementById('filtroOrigem').value = 'todas';
             document.getElementById('somenteCotacoesAntigas').checked = false;
             document.getElementById('ordenacaoCotacao').value = 'data_desc';
             carregarCotacoes();
@@ -1881,7 +2037,7 @@
     <script src="js/card-rates.js?v=2"></script>
     <script src="js/card-rates-ui.js?v=1"></script>
     <script src="js/client-picker.js?v=2"></script>
-    <script src="js/proposal-integration.js?v=20261015-pix1"></script>
+    <script src="js/proposal-integration.js?v=20261226-origem1"></script>
     <script src="js/proposal-contact.js?v=4"></script>
     <script>AppBootstrap.iniciar();</script>
 </body>

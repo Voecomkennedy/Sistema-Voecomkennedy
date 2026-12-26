@@ -34,6 +34,10 @@
         return item && !Array.isArray(item) && typeof item === 'object'
             ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]])) : item;
     });
+    const definirOrigem = quote => {
+        const campo = $('origemProposta');
+        if (campo) campo.value = Atribuicao.normalizar(quote?.origemCotacao);
+    };
     const showMode = quote => {
         const modo = $('propostaModo');
         if (modo) modo.textContent = quote ? `Editando cotação #${quote.id}, revisão ${quote.propostaRevisao || 1}` : 'Nova cotação';
@@ -56,6 +60,25 @@
             });
             const converted = monthly.filter(q => q.status === 'convertida').length;
             return { total: monthly.length, converted, percent: monthly.length ? Math.round(100 * converted / monthly.length) : 0 };
+        },
+        // Conversão por origem, pela data em que a cotação foi criada.
+        // periodo: "mes", "ano" ou "tudo". Cotação sem origem fica em "Não informado".
+        porOrigem(quotes, periodo = 'mes', now = new Date()) {
+            const linhas = new Map(Object.keys(Atribuicao.venda).map(chave => [chave, { chave, total: 0, convertidas: 0, abertas: 0, perdidas: 0 }]));
+            for (const q of quotes || []) {
+                if (periodo !== 'tudo') {
+                    const when = new Date(q.dataCriacao || q.dataCadastro || '');
+                    if (Number.isNaN(when.getTime()) || when.getFullYear() !== now.getFullYear()) continue;
+                    if (periodo === 'mes' && when.getMonth() !== now.getMonth()) continue;
+                }
+                const linha = linhas.get(Atribuicao.normalizar(q.origemCotacao)) || linhas.get('nao_informado');
+                linha.total++;
+                if (q.status === 'convertida') linha.convertidas++;
+                else if (q.status === 'perdida') linha.perdidas++;
+                else linha.abertas++;
+            }
+            return [...linhas.values()].filter(l => l.total).sort((a, b) => b.total - a.total)
+                .map(l => ({ ...l, rotulo: Atribuicao.rotulo('venda', l.chave), percentual: Math.round(100 * l.convertidas / l.total) }));
         }
     };
 
@@ -113,6 +136,7 @@
             valorParcela: d.somentePix === true ? null : money(d.valParcela),
             totalParcelado: d.somentePix === true ? null : money(d.valCartaoFinal),
             observacao: d.obs || '', bagagemIncluida: d.bagMao || '',
+            origemCotacao: $('origemProposta')?.value || existing?.origemCotacao || 'nao_informado',
             status: existing?.status || 'aberta',
             dataCriacao: existing?.dataCriacao || now,
             dataAtualizacao: now
@@ -125,6 +149,7 @@
             currentId = null;
             currentBase = null;
             showMode(null);
+            definirOrigem(null);
             setClientName();
             status('Novo formulário. Salvar criará uma nova cotação.');
         },
@@ -192,6 +217,7 @@
         showMode(null);
         refreshClients();
         $('clienteProposta').value = '';
+        definirOrigem(null);
         clientPicker?.sync();
         $('editorProposta').open = true;
         frame()?.limparProposta?.();
@@ -208,6 +234,7 @@
         currentId = quote.id;
         currentBase = fingerprint(quote);
         showMode(quote);
+        definirOrigem(quote);
         refreshClients();
         if (clientPicker) clientPicker.select(quote.clienteId || '');
         else $('clienteProposta').value = quote.clienteId || '';

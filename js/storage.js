@@ -550,6 +550,7 @@ const StorageManager = {
 
         codigos.forEach((registros, codigo) => {
             if (registros.length < 2) return;
+            if (this.saoVendasDeViajantesDiferentes(registros)) return;
             registros.forEach(venda => problemas.push({
                 tipo: 'localizador_duplicado',
                 vendaId: venda.id,
@@ -559,6 +560,38 @@ const StorageManager = {
         });
 
         return problemas;
+    },
+
+    // Quem viaja nesta venda (o cliente entra quando também viaja). Devolve null
+    // quando falta nome ou a quantidade não bate, porque aí não dá para comparar.
+    getViajantesVenda(venda) {
+        const viajantes = Array.isArray(venda.passageiros) ? [...venda.passageiros] : [];
+        if (venda.clienteViaja) viajantes.push(this.getPessoaById(venda.clienteId));
+        const quantidade = Number(venda.quantidadePassageiros) || 0;
+        if (!quantidade || viajantes.length !== quantidade) return null;
+        const identificados = viajantes.map(pessoa => ({
+            id: String(pessoa?.id || ''),
+            cpf: String(pessoa?.cpf || '').replace(/\D/g, ''),
+            nome: String(pessoa?.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase().replace(/\s+/g, ' ').trim()
+        }));
+        return identificados.every(pessoa => pessoa.nome) ? identificados : null;
+    },
+
+    // Bloqueio aéreo: um só localizador, emitido em vendas separadas. Só é seguro
+    // tratar como vendas distintas se todos os viajantes têm nome e ninguém se repete.
+    saoVendasDeViajantesDiferentes(vendas) {
+        const vistos = new Set();
+        return vendas.every(venda => {
+            const viajantes = this.getViajantesVenda(venda);
+            return !!viajantes && viajantes.every(pessoa => {
+                const chaves = ['id', 'cpf', 'nome'].filter(campo => pessoa[campo])
+                    .map(campo => `${campo}:${pessoa[campo]}`);
+                const repetido = chaves.some(chave => vistos.has(chave));
+                chaves.forEach(chave => vistos.add(chave));
+                return !repetido;
+            });
+        });
     },
 
     normalizarCodigoVenda(valor) {
